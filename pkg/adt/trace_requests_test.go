@@ -173,22 +173,63 @@ func TestTraceRequestSafetyAndValidation(t *testing.T) {
 		t.Fatal("ReadOnly safety gate must block before any HTTP request is sent")
 	}
 
-	// Package allowlist (--allowed-packages) must refuse trace create/delete before any HTTP call.
-	pkgRestricted := NewClient(srv.URL, "TESTUSER", "pw", WithAllowedPackages("$TMP"))
-	if _, err := pkgRestricted.CreateTraceParameters(context.Background(), DefaultCallTreeTraceParameters("x")); err == nil {
-		t.Fatal("expected CreateTraceParameters to fail under AllowedPackages")
+	// DisallowedOps must also refuse trace create/delete before any HTTP call.
+	disallowed := NewClient(srv.URL, "TESTUSER", "pw", WithSafety(SafetyConfig{DisallowedOps: "CD", AllowedPackages: []string{"$TMP"}}))
+	if _, err := disallowed.CreateTraceParameters(context.Background(), DefaultCallTreeTraceParameters("x")); err == nil {
+		t.Fatal("expected CreateTraceParameters to fail under DisallowedOps")
 	}
-	if _, err := pkgRestricted.CreateTraceRequest(context.Background(), TraceRequestOptions{}); err == nil {
-		t.Fatal("expected CreateTraceRequest to fail under AllowedPackages")
+	if _, err := disallowed.CreateTraceRequest(context.Background(), TraceRequestOptions{}); err == nil {
+		t.Fatal("expected CreateTraceRequest to fail under DisallowedOps")
 	}
-	if err := pkgRestricted.DeleteTraceRequest(context.Background(), "8,20261216104203"); err == nil {
-		t.Fatal("expected DeleteTraceRequest to fail under AllowedPackages")
+	if err := disallowed.DeleteTraceRequest(context.Background(), "8,20261216104203"); err == nil {
+		t.Fatal("expected DeleteTraceRequest to fail under DisallowedOps")
 	}
-	if err := pkgRestricted.DeleteTrace(context.Background(), "TRACE1"); err == nil {
-		t.Fatal("expected DeleteTrace to fail under AllowedPackages")
+	if err := disallowed.DeleteTrace(context.Background(), "TRACE1"); err == nil {
+		t.Fatal("expected DeleteTrace to fail under DisallowedOps")
 	}
 	if called {
-		t.Fatal("AllowedPackages gate must block trace mutations before any HTTP request is sent")
+		t.Fatal("DisallowedOps gate must block trace mutations before any HTTP request is sent")
+	}
+
+	// AllowedPackages alone must NOT block SAT trace mutations (runtime profiling
+	// sessions have no package ownership and do not mutate repository objects).
+	fixture := readTraceFixture(t, "abaptraces-requests.v758.xml")
+	traceSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.EqualFold(r.Header.Get("X-CSRF-Token"), "fetch") {
+			w.Header().Set("X-CSRF-Token", "tok-1")
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == abapTracesPath+"/parameters":
+			w.Header().Set("Location", "/sap/bc/adt/runtime/traces/abaptraces/parameters/PARAM_99")
+			w.WriteHeader(http.StatusCreated)
+		case r.Method == http.MethodPost && r.URL.Path == abapTracesPath+"/requests":
+			w.Header().Set("Content-Type", "application/atom+xml;type=feed")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write(fixture)
+		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, abapTracesPath+"/"):
+			w.WriteHeader(http.StatusOK)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer traceSrv.Close()
+
+	for _, pkgs := range [][]string{{"$TMP"}, {"*"}} {
+		pkgClient := NewClient(traceSrv.URL, "TESTUSER", "pw", WithAllowedPackages(pkgs...))
+		if _, err := pkgClient.CreateTraceParameters(context.Background(), DefaultCallTreeTraceParameters("x")); err != nil {
+			t.Fatalf("expected CreateTraceParameters to succeed under AllowedPackages=%v, got: %v", pkgs, err)
+		}
+		if _, err := pkgClient.CreateTraceRequest(context.Background(), TraceRequestOptions{}); err != nil {
+			t.Fatalf("expected CreateTraceRequest to succeed under AllowedPackages=%v, got: %v", pkgs, err)
+		}
+		if err := pkgClient.DeleteTraceRequest(context.Background(), "8,20261216104203"); err != nil {
+			t.Fatalf("expected DeleteTraceRequest to succeed under AllowedPackages=%v, got: %v", pkgs, err)
+		}
+		if err := pkgClient.DeleteTrace(context.Background(), "TRACE1"); err != nil {
+			t.Fatalf("expected DeleteTrace to succeed under AllowedPackages=%v, got: %v", pkgs, err)
+		}
 	}
 
 	rw := NewClient(srv.URL, "TESTUSER", "pw")

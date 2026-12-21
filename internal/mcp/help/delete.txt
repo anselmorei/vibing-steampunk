@@ -22,4 +22,4 @@ UI5 (BSP) repository:
 Profiler traces (SAT):
   SAP(action="delete", target="TRACE_REQUEST", params={"request_id": "8,20261216104203"})
   SAP(action="delete", target="TRACE", params={"trace_id": "..."})
-      Refused under --read-only or --allowed-packages.
+      Refused under --read-only.

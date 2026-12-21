@@ -3,6 +3,7 @@ package adt
 import (
 	"context"
 	"fmt"
+	"strings"
 )
 
 // MutationSurface identifies the object surface a mutation targets. Different
@@ -24,8 +25,10 @@ const (
 	SurfaceUI5
 
 	// SurfaceTrace is the ABAP Profiler (SAT) trace surface. Trace requests
-	// and recorded trace files have no package resolution, so mutations on
-	// this surface are blocked when AllowedPackages is configured.
+	// and recorded trace files are runtime diagnostic artifacts with no SAP
+	// package ownership and do not mutate repository objects, so they are
+	// exempt from AllowedPackages (while remaining gated by operation-level
+	// safety checks such as ReadOnly and AllowedOps/DisallowedOps).
 	SurfaceTrace
 )
 
@@ -135,10 +138,33 @@ func (c *Client) checkMutation(ctx context.Context, m MutationContext) error {
 	return nil
 }
 
+// hasRestrictivePackagePolicy reports whether allowed imposes a package
+// restriction. An empty allowlist or one containing the full wildcard "*"
+// permits every package and is treated as unrestricted.
+func hasRestrictivePackagePolicy(allowed []string) bool {
+	if len(allowed) == 0 {
+		return false
+	}
+	for _, p := range allowed {
+		if strings.TrimSpace(p) == "*" {
+			return false
+		}
+	}
+	return true
+}
+
 // checkMutationPackage validates the target package for a mutation. If no
-// package whitelist is configured, the check is a no-op.
+// restrictive package whitelist is configured, the check is a no-op.
 func (c *Client) checkMutationPackage(ctx context.Context, m MutationContext) error {
-	if len(c.config.Safety.AllowedPackages) == 0 {
+	if !hasRestrictivePackagePolicy(c.config.Safety.AllowedPackages) {
+		return nil
+	}
+
+	// SAT trace requests and recorded trace files are runtime profiling
+	// artifacts with no package ownership and never mutate repository objects.
+	// Exempt them from AllowedPackages; operation-level safety gates
+	// (ReadOnly, AllowedOps/DisallowedOps) are enforced in step 1 above.
+	if m.Surface == SurfaceTrace {
 		return nil
 	}
 
@@ -146,14 +172,6 @@ func (c *Client) checkMutationPackage(ctx context.Context, m MutationContext) er
 	// directly.
 	if m.Package != "" {
 		return c.checkPackageSafety(m.Package)
-	}
-
-	// Trace requests and recorded trace files have no package ownership, so
-	// refuse mutations whenever a package allowlist is configured.
-	if m.Surface == SurfaceTrace {
-		return fmt.Errorf(
-			"operation '%s' on trace surface is blocked: trace requests have no package resolution, cannot verify package against SAP_ALLOWED_PACKAGES",
-			m.OpName)
 	}
 
 	// Otherwise resolve the package from the existing object.

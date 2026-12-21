@@ -135,34 +135,65 @@ func TestTraceRequestHandlers_LifecycleAndReadOnly(t *testing.T) {
 		t.Fatalf("DeleteTrace failed: err=%v res=%+v", err, delTraceRes)
 	}
 
-	// 3. AllowedPackages must refuse create/delete trace operations before hitting SAP,
-	// while still allowing list_trace_requests.
+	// 3. AllowedPackages (restrictive or wildcard "*") must NOT block SAT trace
+	// operations when ReadOnly is false, while DisallowedOps still refuses them
+	// before hitting SAP.
+	for _, pkgs := range [][]string{{"$TMP"}, {"*"}} {
+		requests = nil
+		pkgSrv := NewServer(&Config{
+			BaseURL: sap.URL, Username: "TESTUSER", Password: "pw", Client: "080", Language: "EN",
+			Mode: "focused", AllowedPackages: pkgs,
+		})
+		for name, call := range map[string]func() (*mcp.CallToolResult, error){
+			"CreateTraceRequest": func() (*mcp.CallToolResult, error) {
+				return pkgSrv.handleCreateTraceRequest(context.Background(), newTraceToolReq(map[string]any{"object_name": "ZCL_X"}))
+			},
+			"DeleteTraceRequest": func() (*mcp.CallToolResult, error) {
+				return pkgSrv.handleDeleteTraceRequest(context.Background(), newTraceToolReq(map[string]any{"request_id": "8,20261216104203"}))
+			},
+			"DeleteTrace": func() (*mcp.CallToolResult, error) {
+				return pkgSrv.handleDeleteTrace(context.Background(), newTraceToolReq(map[string]any{"trace_id": "6B952F02C3D211F1B8A20242AC110011"}))
+			},
+		} {
+			res, err := call()
+			if err != nil {
+				t.Fatalf("%s under AllowedPackages=%v returned transport err: %v", name, pkgs, err)
+			}
+			if res.IsError {
+				t.Fatalf("%s under AllowedPackages=%v must succeed, got: %+v", name, pkgs, res)
+			}
+		}
+		if len(requests) == 0 {
+			t.Fatalf("AllowedPackages=%v trace calls expected HTTP requests", pkgs)
+		}
+	}
+
 	requests = nil
-	pkgSrv := NewServer(&Config{
+	disallowedSrv := NewServer(&Config{
 		BaseURL: sap.URL, Username: "TESTUSER", Password: "pw", Client: "080", Language: "EN",
-		Mode: "focused", AllowedPackages: []string{"$TMP"},
+		Mode: "focused", AllowedPackages: []string{"$TMP"}, DisallowedOps: "CD",
 	})
 	for name, call := range map[string]func() (*mcp.CallToolResult, error){
 		"CreateTraceRequest": func() (*mcp.CallToolResult, error) {
-			return pkgSrv.handleCreateTraceRequest(context.Background(), newTraceToolReq(map[string]any{"object_name": "ZCL_X"}))
+			return disallowedSrv.handleCreateTraceRequest(context.Background(), newTraceToolReq(map[string]any{"object_name": "ZCL_X"}))
 		},
 		"DeleteTraceRequest": func() (*mcp.CallToolResult, error) {
-			return pkgSrv.handleDeleteTraceRequest(context.Background(), newTraceToolReq(map[string]any{"request_id": "8,20261216104203"}))
+			return disallowedSrv.handleDeleteTraceRequest(context.Background(), newTraceToolReq(map[string]any{"request_id": "8,20261216104203"}))
 		},
 		"DeleteTrace": func() (*mcp.CallToolResult, error) {
-			return pkgSrv.handleDeleteTrace(context.Background(), newTraceToolReq(map[string]any{"trace_id": "6B952F02C3D211F1B8A20242AC110011"}))
+			return disallowedSrv.handleDeleteTrace(context.Background(), newTraceToolReq(map[string]any{"trace_id": "6B952F02C3D211F1B8A20242AC110011"}))
 		},
 	} {
 		res, err := call()
 		if err != nil {
-			t.Fatalf("%s under AllowedPackages returned transport err: %v", name, err)
+			t.Fatalf("%s under DisallowedOps returned transport err: %v", name, err)
 		}
 		if !res.IsError {
-			t.Fatalf("%s under AllowedPackages must return IsError=true", name)
+			t.Fatalf("%s under DisallowedOps must return IsError=true", name)
 		}
 	}
 	if len(requests) != 0 {
-		t.Fatalf("AllowedPackages blocked calls leaked HTTP requests: %v", requests)
+		t.Fatalf("DisallowedOps blocked calls leaked HTTP requests: %v", requests)
 	}
 
 	// 4. Hyperfocused mode (default) routes create TRACE_REQUEST, delete TRACE_REQUEST, and delete TRACE via SAP().

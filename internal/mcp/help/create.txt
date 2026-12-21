@@ -53,4 +53,4 @@ High-level create (with source):
 
 Profiler trace request (SAT):
   SAP(action="create", target="TRACE_REQUEST", params={"object_type": "url", "object_name": "/sap/opu/odata/sap/ZDEMO_SRV", "process_type": "http"})
-      Arms a SAT trace request (refused under --read-only or --allowed-packages).
+      Arms a SAT trace request (refused under --read-only).
