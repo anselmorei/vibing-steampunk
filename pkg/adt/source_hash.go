@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 )
@@ -82,4 +84,37 @@ func (c *Client) verifyExpectedSourceHash(ctx context.Context, sourceURL string)
 	}
 	expectation.used = true
 	return nil
+}
+
+// readActivatedSourceForVerification reads back source right after a successful
+// activation. It bypasses the local response cache and asks SAP explicitly for
+// version=active so ADT reads the newly activated repository version rather
+// than a stale working-area/==CS buffer or an intermediary-cached unversioned
+// GET. If an endpoint rejects the version query parameter (400/404), it falls
+// back once to an unversioned fresh GET.
+func (c *Client) readActivatedSourceForVerification(ctx context.Context, sourceURL string) (string, error) {
+	verifyCtx := WithFreshReads(ctx)
+	resp, err := c.transport.Request(verifyCtx, sourceURL, &RequestOptions{
+		Method: http.MethodGet,
+		Accept: "text/plain",
+		Query:  versionQuery("active"),
+	})
+	if err != nil && isVersionQueryUnsupported(err) {
+		resp, err = c.transport.Request(verifyCtx, sourceURL, &RequestOptions{
+			Method: http.MethodGet,
+			Accept: "text/plain",
+		})
+	}
+	if err != nil {
+		return "", err
+	}
+	return string(resp.Body), nil
+}
+
+func isVersionQueryUnsupported(err error) bool {
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		return false
+	}
+	return apiErr.StatusCode == http.StatusBadRequest || apiErr.StatusCode == http.StatusNotFound
 }

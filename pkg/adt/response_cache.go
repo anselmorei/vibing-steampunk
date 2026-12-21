@@ -120,6 +120,8 @@ func freshReads(ctx context.Context) bool {
 type responseCache struct {
 	store         ResponseStore
 	ttl           time.Duration
+	genMu         sync.RWMutex
+	gen           uint64
 	hits, misses  atomic.Int64
 	invalidations atomic.Int64
 }
@@ -149,13 +151,34 @@ func (c *responseCache) get(key string) (*Response, bool) {
 	return &Response{StatusCode: r.StatusCode, Headers: r.Headers.Clone(), Body: body}, true
 }
 
+func (c *responseCache) generation() uint64 {
+	c.genMu.RLock()
+	defer c.genMu.RUnlock()
+	return c.gen
+}
+
 func (c *responseCache) put(key string, resp *Response) {
 	body := make([]byte, len(resp.Body))
 	copy(body, resp.Body)
 	c.store.Put(key, &CachedResponse{StatusCode: resp.StatusCode, Headers: resp.Headers.Clone(), Body: body, Expires: time.Now().Add(c.ttl)})
 }
 
+// putIfCurrent stores resp only if no invalidation occurred since gen was read,
+// preventing an in-flight GET that raced a write/activation from repopulating
+// the cache with stale pre-write bytes.
+func (c *responseCache) putIfCurrent(key string, resp *Response, gen uint64) {
+	c.genMu.RLock()
+	defer c.genMu.RUnlock()
+	if c.gen != gen {
+		return
+	}
+	c.put(key, resp)
+}
+
 func (c *responseCache) invalidate() {
+	c.genMu.Lock()
+	defer c.genMu.Unlock()
+	c.gen++
 	c.invalidations.Add(1)
 	c.store.Clear()
 }

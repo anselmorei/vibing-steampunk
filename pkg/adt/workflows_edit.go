@@ -484,15 +484,14 @@ func (c *Client) EditSourceWithOptions(ctx context.Context, objectURL, oldString
 	}
 	if opts.ExpectedSourceHash != "" {
 		result.TargetSourceHash = SourceHash(newSource)
-		resp, verifyErr := c.transport.Request(ctx, sourceURL, &RequestOptions{
-			Method: "GET", Accept: "text/plain",
-		})
+		verifiedSource, verifyErr := c.readActivatedSourceForVerification(ctx, sourceURL)
 		if verifyErr != nil {
 			result.Message = fmt.Sprintf("Source was written and activated, but post-write verification could not read it: %v. Do not retry blindly.", verifyErr)
 			return result, nil
 		}
-		result.VerifiedSourceHash = SourceHash(string(resp.Body))
+		result.VerifiedSourceHash = SourceHash(verifiedSource)
 		if result.VerifiedSourceHash != result.TargetSourceHash {
+			c.InvalidateCache()
 			result.Message = fmt.Sprintf("Source was written and activated, but post-write verification differs (target %s, actual %s). Do not retry blindly.", result.TargetSourceHash, result.VerifiedSourceHash)
 			return result, nil
 		}

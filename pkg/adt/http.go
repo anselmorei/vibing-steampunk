@@ -267,9 +267,10 @@ func (t *Transport) Request(ctx context.Context, path string, opts *RequestOptio
 			return resp, nil
 		}
 	}
+	cacheGen := t.cache.generation()
 	resp, err := t.request(ctx, path, opts)
 	if err == nil && resp != nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		t.cache.put(key, resp)
+		t.cache.putIfCurrent(key, resp, cacheGen)
 	}
 	return resp, err
 }
@@ -834,6 +835,17 @@ func (t *Transport) setDefaultHeaders(req *http.Request, opts *RequestOptions) {
 			contentType = "application/xml"
 		}
 		req.Header.Set("Content-Type", contentType)
+	}
+
+	// Ask intermediaries (SAP ICM HTTP server cache, Web Dispatcher, reverse
+	// proxies) not to serve cached repository responses on GET/HEAD reads.
+	// PUT .../source/main?lockHandle=... and POST /activation carry different
+	// URLs/query strings than GET .../source/main and do not invalidate HTTP
+	// caches under RFC 9111. Matches Eclipse ADT's Cache-Control behavior.
+	// Applied before opts.Headers so explicit caller headers still take precedence.
+	if req.Method == http.MethodGet || req.Method == http.MethodHead {
+		req.Header.Set("Cache-Control", "no-cache")
+		req.Header.Set("Pragma", "no-cache")
 	}
 
 	// Set custom headers

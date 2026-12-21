@@ -555,16 +555,15 @@ func (c *Client) verifyWriteSourceResult(
 	if result.Include != "" {
 		sourceURL = GetClassIncludeSourceURL(result.ObjectName, ClassIncludeType(result.Include))
 	}
-	resp, err := c.transport.Request(ctx, sourceURL, &RequestOptions{
-		Method: "GET", Accept: "text/plain",
-	})
+	verifiedSource, err := c.readActivatedSourceForVerification(ctx, sourceURL)
 	if err != nil {
 		result.Success = false
 		result.Message = fmt.Sprintf("Source was written and activated, but post-write verification could not read it: %v. Do not retry blindly.", err)
 		return result, nil
 	}
-	result.VerifiedSourceHash = SourceHash(string(resp.Body))
+	result.VerifiedSourceHash = SourceHash(verifiedSource)
 	if result.VerifiedSourceHash != result.TargetSourceHash {
+		c.InvalidateCache()
 		result.Success = false
 		result.Message = fmt.Sprintf("Source was written and activated, but post-write verification differs (target %s, actual %s). Do not retry blindly.", result.TargetSourceHash, result.VerifiedSourceHash)
 		return result, nil

@@ -580,14 +580,15 @@ func (c *Client) UpdateFromFileWithOptions(ctx context.Context, filePath, transp
 		result.Message = fmt.Sprintf("Source was written and activated, but post-write verification could not resolve its source URL: %v. Do not retry blindly.", verifyURLErr)
 		return result, nil
 	}
-	resp, verifyErr := c.transport.Request(ctx, verificationURL, &RequestOptions{Method: "GET", Accept: "text/plain"})
+	verifiedSource, verifyErr := c.readActivatedSourceForVerification(ctx, verificationURL)
 	if verifyErr != nil {
 		result.Success = false
 		result.Message = fmt.Sprintf("Source was written and activated, but post-write verification could not read it: %v. Do not retry blindly.", verifyErr)
 		return result, nil
 	}
-	result.VerifiedSourceHash = SourceHash(string(resp.Body))
+	result.VerifiedSourceHash = SourceHash(verifiedSource)
 	if result.VerifiedSourceHash != result.TargetSourceHash {
+		c.InvalidateCache()
 		result.Success = false
 		result.Message = fmt.Sprintf("Source was written and activated, but post-write verification differs (target %s, actual %s). Do not retry blindly.", result.TargetSourceHash, result.VerifiedSourceHash)
 	}
