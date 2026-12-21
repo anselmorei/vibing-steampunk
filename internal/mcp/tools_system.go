@@ -203,6 +203,54 @@ func (s *Server) registerDiagnosticsTools(shouldRegister func(string) bool) {
 		), s.handleDeleteTrace)
 	}
 
+	// --- Application Log (SLG1) ---
+	if shouldRegister("GetApplicationLog") {
+		s.mcpServer.AddTool(mcp.NewTool("GetApplicationLog",
+			mcp.WithDescription("Read SAP application log (SLG1) headers from BALHDR, optionally decoding BALDAT message clusters and resolving T100 message texts in pure ADT HTTP."),
+			mcp.WithArray("handles",
+				mcp.Description("Specific BALHDR.LOG_HANDLE values to read (max 40; skips header scan)"),
+				mcp.Items(map[string]interface{}{"type": "string"}),
+			),
+			mcp.WithArray("log_numbers",
+				mcp.Description("Specific BALHDR.LOGNUMBER values to read (max 40)"),
+				mcp.Items(map[string]interface{}{"type": "string"}),
+			),
+			mcp.WithString("object",
+				mcp.Description("SLG0 log object (BALHDR.OBJECT)"),
+			),
+			mcp.WithString("subobject",
+				mcp.Description("SLG0 log subobject (BALHDR.SUBOBJECT)"),
+			),
+			mcp.WithString("extnumber",
+				mcp.Description("External ID (BALHDR.EXTNUMBER; supports '*' wildcard)"),
+			),
+			mcp.WithString("program",
+				mcp.Description("Writing program (BALHDR.ALPROG)"),
+			),
+			mcp.WithString("user",
+				mcp.Description("Username (BALHDR.ALUSER)"),
+			),
+			mcp.WithString("from",
+				mcp.Description("Start date (YYYY-MM-DD or YYYYMMDD)"),
+			),
+			mcp.WithString("to",
+				mcp.Description("End date (YYYY-MM-DD or YYYYMMDD)"),
+			),
+			mcp.WithNumber("max_results",
+				mcp.Description("Maximum log headers to return (default: 50, max 200; capped at 40 when messages=true)"),
+			),
+			mcp.WithBoolean("messages",
+				mcp.Description("Decode BALDAT cluster messages and resolve T100 texts (default: false; fails soft to header-only if BALDAT is unavailable)"),
+			),
+			mcp.WithNumber("max_messages_per_log",
+				mcp.Description("Maximum messages per log when messages=true (default: 50, max 200; prioritizes A/X/E then W then I/S)"),
+			),
+			mcp.WithString("lang",
+				mcp.Description("Optional SAP or ISO language code for T100 texts (defaults to connection language)"),
+			),
+		), s.handleApplicationLog)
+	}
+
 	// --- SQL Trace (ST05) ---
 	if shouldRegister("GetSQLTraceState") {
 		s.mcpServer.AddTool(mcp.NewTool("GetSQLTraceState",

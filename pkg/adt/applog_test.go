@@ -103,3 +103,79 @@ func TestCellReadsEitherCasing(t *testing.T) {
 		t.Fatalf("an absent column is empty, got %q", got)
 	}
 }
+
+func TestAppLogFilterHandlesLogNumbersAndExternal(t *testing.T) {
+	where := appLogWhere(AppLogFilter{
+		Handles:    []string{" HANDLE_1 ", "HANDLE_2", "HANDLE_1", ""},
+		LogNumbers: []string{"00000000000000000123"},
+		External:   "ORD*123",
+	})
+	if !strings.Contains(where, "log_handle IN (\n'HANDLE_1',\n'HANDLE_2' )") {
+		t.Fatalf("expected multi-line deduplicated log_handle IN clause, got %q", where)
+	}
+	if !strings.Contains(where, "lognumber IN (\n'00000000000000000123' )") {
+		t.Fatalf("expected lognumber IN clause, got %q", where)
+	}
+	if !strings.Contains(where, "extnumber LIKE 'ORD%123'") {
+		t.Fatalf("expected wildcard extnumber LIKE clause, got %q", where)
+	}
+
+	exactWhere := appLogWhere(AppLogFilter{External: "ORD_EXACT'1"})
+	if !strings.Contains(exactWhere, "extnumber = 'ORD_EXACT''1'") {
+		t.Fatalf("expected exact escaped extnumber clause, got %q", exactWhere)
+	}
+}
+
+func TestAppLogSQLWrappingAndSanitization(t *testing.T) {
+	where := appLogWhere(AppLogFilter{
+		Handles:   []string{"HANDLE_01\r\nINJECT", "HANDLE_02"},
+		External:  "ORD\n123'X",
+		Program:   "ZCL_VERY_LONG_PROGRAM_NAME_FOR_LINE_WRAP",
+		User:      "TESTUSER",
+		Object:    "ZORDER_OBJ",
+		SubObject: "ZSUB_OBJ",
+		From:      time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC),
+		To:        time.Date(2026, 8, 23, 0, 0, 0, 0, time.UTC),
+	})
+	if strings.Contains(where, "HANDLE_01\n") || strings.Contains(where, "ORD\n") {
+		t.Fatalf("control chars must be stripped from literals, got %q", where)
+	}
+	if !strings.Contains(where, "'HANDLE_01INJECT'") || !strings.Contains(where, "'ORD123''X'") {
+		t.Fatalf("expected sanitized literals, got %q", where)
+	}
+	full := "SELECT lognumber, log_handle, object, subobject, extnumber, aldate, altime, aluser, alprog, almode, msg_cnt_al\nFROM balhdr\nWHERE " + where + "\nORDER BY aldate DESCENDING, altime DESCENDING"
+	for _, line := range strings.Split(full, "\n") {
+		if len(line) > 200 {
+			t.Fatalf("ADT OpenSQL line exceeds 200 chars (%d): %q", len(line), line)
+		}
+	}
+	if got := spras("'"); got != "E" {
+		t.Fatalf("spras(\"'\") = %q, want E", got)
+	}
+	if got := spras("D"); got != "D" {
+		t.Fatalf("spras(\"D\") = %q, want D", got)
+	}
+}
+
+func TestTrimAppLogMessagesPrioritizesErrorsAndWarningsPreservingOrder(t *testing.T) {
+	msgs := []AppLogMessage{
+		{Number: "000001", Type: "I", ID: "Z", No: "001"},
+		{Number: "000002", Type: "W", ID: "Z", No: "002"},
+		{Number: "000003", Type: "S", ID: "Z", No: "003"},
+		{Number: "000004", Type: "E", ID: "Z", No: "004"},
+		{Number: "000005", Type: "A", ID: "Z", No: "005"},
+		{Number: "000006", Type: "I", ID: "Z", No: "006"},
+	}
+	trimmed, total, truncated := TrimAppLogMessages(msgs, 3)
+	if !truncated || total != 6 || len(trimmed) != 3 {
+		t.Fatalf("got len=%d total=%d truncated=%v", len(trimmed), total, truncated)
+	}
+	// Expect W(2), E(4), A(5) in original log order.
+	got := []string{trimmed[0].Number, trimmed[1].Number, trimmed[2].Number}
+	want := []string{"000002", "000004", "000005"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("trimmed order = %v, want %v", got, want)
+		}
+	}
+}

@@ -535,7 +535,7 @@ export SAP_URL=https://your-sap-host:44300
 export SAP_USER=your-username
 export SAP_PASSWORD=your-password
 export SAP_CLIENT=001          # default
-export SAP_MODE=focused        # focused (103 tools) or expert (152)
+export SAP_MODE=focused        # focused (104 tools) or expert (153)
 ```
 
 More info: [VSP README](https://github.com/oisee/vibing-steampunk) | [MCP Usage Guide](https://github.com/oisee/vibing-steampunk/blob/main/MCP_USAGE.md)

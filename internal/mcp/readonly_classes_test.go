@@ -75,6 +75,7 @@ var readOnlyClasses = map[string]surfaceClass{
 	"tool GetAPIReleaseState":       clsRead,
 	"tool GetATCCustomizing":        clsRead,
 	"tool GetAbapHelp":              clsRead,
+	"tool GetApplicationLog":        clsRead,
 	"tool GetAsyncResult":           clsRead,
 	"tool GetBreakpoints":           clsRead,
 	"tool GetCDSDependencies":       clsRead,

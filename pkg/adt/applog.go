@@ -46,13 +46,28 @@ type AppLogEntry struct {
 	// MessageCount is what the header says the log holds, which is known
 	// before the messages are read.
 	MessageCount int `json:"messageCount,omitempty"`
+	// TotalMessages is the total decoded message count in BALDAT before any
+	// per-log cap was applied.
+	TotalMessages int `json:"totalMessages,omitempty"`
+	// MessagesTruncated is true when max_messages_per_log trimmed Messages.
+	MessagesTruncated bool `json:"messagesTruncated,omitempty"`
 	// Messages is filled by AppLogMessages when the caller asks for them.
 	Messages []AppLogMessage `json:"messages,omitempty"`
 }
 
+// MaxAppLogHandles bounds direct handle / log-number IN-list lookups so
+// BALHDR/BALDAT queries stay fast and well within ADT SQL limits.
+const MaxAppLogHandles = 40
+
 // AppLogFilter narrows the search. Everything is optional, but a search with no
 // bounds at all reads the whole log of a busy system, so Limit always applies.
 type AppLogFilter struct {
+	// Handles restricts the lookup to specific 22-char BALHDR.LOG_HANDLE values.
+	Handles []string
+	// LogNumbers restricts the lookup to specific BALHDR.LOGNUMBER values.
+	LogNumbers []string
+	// External matches BALHDR.EXTNUMBER (supports '*' or '%' wildcards).
+	External string
 	// Program matches ALPROG. This is the field that makes a log entry worth
 	// ranking against a dump: an entry written by the program that died, or by
 	// one on its call stack, is connected structurally rather than by the
@@ -64,24 +79,35 @@ type AppLogFilter struct {
 	Object, SubObject string
 	// From and To bound ALDATE/ALTIME. Zero means unbounded on that side.
 	From, To time.Time
-	// Limit caps the rows read; 100 when unset.
+	// Limit caps the rows read; 100 when unset (or the handle/log-number count
+	// when explicit handles/log numbers are provided).
 	Limit int
 }
 
 // ApplicationLog reads application log headers matching the filter, newest
 // first.
 func (c *Client) ApplicationLog(ctx context.Context, filter AppLogFilter) ([]AppLogEntry, error) {
+	if len(filter.Handles) > 0 && sqlInClause("log_handle", filter.Handles, MaxAppLogHandles) == "" {
+		return nil, fmt.Errorf("no valid log_handle values (must be non-empty and <= 32 chars)")
+	}
+	if len(filter.LogNumbers) > 0 && sqlInClause("lognumber", filter.LogNumbers, MaxAppLogHandles) == "" {
+		return nil, fmt.Errorf("no valid lognumber values (must be non-empty and <= 32 chars)")
+	}
 	limit := filter.Limit
 	if limit <= 0 {
-		limit = 100
+		if n := max(len(cleanUnique(filter.Handles, MaxAppLogHandles)), len(cleanUnique(filter.LogNumbers, MaxAppLogHandles))); n > 0 {
+			limit = n
+		} else {
+			limit = 100
+		}
 	}
 
 	where := appLogWhere(filter)
-	query := "SELECT lognumber, log_handle, object, subobject, extnumber, aldate, altime, aluser, alprog, almode, msg_cnt_al FROM balhdr"
+	query := "SELECT lognumber, log_handle, object, subobject, extnumber, aldate, altime, aluser, alprog, almode, msg_cnt_al\nFROM balhdr"
 	if where != "" {
-		query += " WHERE " + where
+		query += "\nWHERE " + where
 	}
-	query += " ORDER BY aldate DESCENDING, altime DESCENDING"
+	query += "\nORDER BY aldate DESCENDING, altime DESCENDING"
 
 	res, err := c.RunQuery(ctx, query, limit)
 	if err != nil {
@@ -115,15 +141,33 @@ func (c *Client) ApplicationLog(ctx context.Context, filter AppLogFilter) ([]App
 // whatever the caller was given.
 func appLogWhere(filter AppLogFilter) string {
 	var terms []string
-	add := func(column, value string) {
+	if in := sqlInClause("log_handle", filter.Handles, MaxAppLogHandles); in != "" {
+		terms = append(terms, in)
+	}
+	if in := sqlInClause("lognumber", filter.LogNumbers, MaxAppLogHandles); in != "" {
+		terms = append(terms, in)
+	}
+	if ext := strings.TrimSpace(filter.External); ext != "" {
+		ext = clampRunes(ext, 100)
+		if strings.ContainsAny(ext, "*%") {
+			pattern := strings.ReplaceAll(ext, "*", "%")
+			terms = append(terms, fmt.Sprintf("extnumber LIKE '%s'", sqlQuote(pattern)))
+		} else {
+			terms = append(terms, fmt.Sprintf("extnumber = '%s'", sqlQuote(ext)))
+		}
+	}
+	add := func(column, value string, maxLen int) {
 		if v := strings.TrimSpace(value); v != "" {
+			if maxLen > 0 {
+				v = clampRunes(v, maxLen)
+			}
 			terms = append(terms, fmt.Sprintf("%s = '%s'", column, sqlQuote(v)))
 		}
 	}
-	add("alprog", filter.Program)
-	add("aluser", strings.ToUpper(filter.User))
-	add("object", strings.ToUpper(filter.Object))
-	add("subobject", strings.ToUpper(filter.SubObject))
+	add("alprog", filter.Program, 60)
+	add("aluser", strings.ToUpper(filter.User), 20)
+	add("object", strings.ToUpper(filter.Object), 30)
+	add("subobject", strings.ToUpper(filter.SubObject), 30)
 
 	// The date and the time are separate columns, so a window that spans
 	// midnight cannot be expressed as one comparison. Bounding the days and
@@ -136,12 +180,76 @@ func appLogWhere(filter AppLogFilter) string {
 	if !filter.To.IsZero() {
 		terms = append(terms, fmt.Sprintf("aldate <= '%s'", filter.To.Format("20060102")))
 	}
-	return strings.Join(terms, " AND ")
+	return strings.Join(terms, "\n  AND ")
 }
 
-// sqlQuote doubles single quotes, the only escape Open SQL string literals have.
+func clampRunes(s string, maxRunes int) string {
+	if maxRunes <= 0 || len(s) <= maxRunes {
+		return s
+	}
+	runes := []rune(s)
+	if len(runes) <= maxRunes {
+		return s
+	}
+	return string(runes[:maxRunes])
+}
+
+func cleanUnique(values []string, maxItems int) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, raw := range values {
+		v := strings.TrimSpace(raw)
+		if v == "" {
+			continue
+		}
+		if _, dup := seen[v]; dup {
+			continue
+		}
+		seen[v] = struct{}{}
+		out = append(out, v)
+		if maxItems > 0 && len(out) >= maxItems {
+			break
+		}
+	}
+	return out
+}
+
+// sqlInClause formats one quoted literal per line so ADT's 255-character ABAP
+// line wrap never splits a string literal across lines. Values exceeding 32
+// chars (above DDIC LOG_HANDLE=22 / LOGNUMBER=20) are skipped so no single line
+// can overflow ADT's 255-char line limit.
+func sqlInClause(column string, values []string, maxItems int) string {
+	cleaned := cleanUnique(values, maxItems)
+	if len(cleaned) == 0 {
+		return ""
+	}
+	quoted := make([]string, 0, len(cleaned))
+	for _, v := range cleaned {
+		if len(v) > 32 {
+			continue
+		}
+		quoted = append(quoted, "'"+sqlQuote(v)+"'")
+	}
+	if len(quoted) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s IN (\n%s )", column, strings.Join(quoted, ",\n"))
+}
+
+// sqlQuote strips ASCII control characters (including CR/LF so literals never
+// split across Open SQL lines) and doubles single quotes, the only escape
+// Open SQL string literals have.
 func sqlQuote(s string) string {
-	return strings.ReplaceAll(s, "'", "''")
+	cleaned := strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, s)
+	return strings.ReplaceAll(cleaned, "'", "''")
 }
 
 // parseSAPStamp turns SAP's separate YYYYMMDD and HHMMSS columns into one time.
@@ -184,6 +292,13 @@ func cell(row map[string]interface{}, column string) string {
 // deleted bodies, or a header written without messages — are left as they
 // are.
 func (c *Client) AttachAppLogMessages(ctx context.Context, lang string, entries []AppLogEntry) error {
+	return c.AttachAppLogMessagesWithOptions(ctx, lang, entries, 0)
+}
+
+// AttachAppLogMessagesWithOptions reads and attaches decoded BALDAT messages
+// to each entry, optionally trimming each log to maxPerLog messages (prioritizing
+// A/X/E, then W, then other types) before looking up T100 texts.
+func (c *Client) AttachAppLogMessagesWithOptions(ctx context.Context, lang string, entries []AppLogEntry, maxPerLog int) error {
 	handles := make([]string, 0, len(entries))
 	for _, e := range entries {
 		if e.LogHandle != "" {
@@ -196,7 +311,13 @@ func (c *Client) AttachAppLogMessages(ctx context.Context, lang string, entries 
 	}
 	var all []AppLogMessage
 	for i := range entries {
-		entries[i].Messages = byHandle[entries[i].LogHandle]
+		decoded := byHandle[entries[i].LogHandle]
+		trimmed, total, truncated := TrimAppLogMessages(decoded, maxPerLog)
+		entries[i].Messages = trimmed
+		if truncated {
+			entries[i].TotalMessages = total
+			entries[i].MessagesTruncated = true
+		}
 		all = append(all, entries[i].Messages...)
 	}
 	if len(all) == 0 {

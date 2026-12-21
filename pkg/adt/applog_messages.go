@@ -200,7 +200,11 @@ func (c *Client) AppLogMessages(ctx context.Context, handles []string) (map[stri
 func spras(lang string) string {
 	lang = strings.ToUpper(strings.TrimSpace(lang))
 	if len(lang) == 1 {
-		return lang
+		ch := lang[0]
+		if (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') {
+			return lang
+		}
+		return "E"
 	}
 	table := map[string]string{
 		"EN": "E", "DE": "D", "FR": "F", "ES": "S", "IT": "I", "PT": "P", "NL": "N", "RU": "R",
@@ -213,6 +217,49 @@ func spras(lang string) string {
 		return k
 	}
 	return "E"
+}
+
+// appLogSeverityRank orders message types so A/X/E (abort/exit/error) come
+// first, W (warning) second, and I/S/other third when trimming long logs.
+func appLogSeverityRank(msgType string) int {
+	switch strings.ToUpper(strings.TrimSpace(msgType)) {
+	case "A", "X", "E":
+		return 0
+	case "W":
+		return 1
+	default:
+		return 2
+	}
+}
+
+// TrimAppLogMessages caps a log's decoded messages to limit, prioritizing
+// errors/aborts (A/X/E) then warnings (W) then informational messages while
+// keeping the retained messages in their original log order.
+func TrimAppLogMessages(msgs []AppLogMessage, limit int) ([]AppLogMessage, int, bool) {
+	total := len(msgs)
+	if limit <= 0 || total <= limit {
+		return msgs, total, false
+	}
+	type indexed struct {
+		idx  int
+		rank int
+	}
+	order := make([]indexed, total)
+	for i, m := range msgs {
+		order[i] = indexed{idx: i, rank: appLogSeverityRank(m.Type)}
+	}
+	sort.SliceStable(order, func(i, j int) bool {
+		return order[i].rank < order[j].rank
+	})
+	picked := order[:limit]
+	sort.Slice(picked, func(i, j int) bool {
+		return picked[i].idx < picked[j].idx
+	})
+	out := make([]AppLogMessage, limit)
+	for i, p := range picked {
+		out[i] = msgs[p.idx]
+	}
+	return out, total, true
 }
 
 // AppLogTexts fills Text on every message from T100 in the given language
@@ -231,24 +278,38 @@ func (c *Client) AppLogTexts(ctx context.Context, lang string, msgs []AppLogMess
 		}
 		byClass[m.ID][m.No] = true
 	}
+	classes := make([]string, 0, len(byClass))
+	for class := range byClass {
+		classes = append(classes, class)
+	}
+	sort.Strings(classes)
 	texts := map[string]string{}
-	for class, nos := range byClass {
+	const batchSize = 100
+	for _, class := range classes {
+		nos := byClass[class]
 		list := make([]string, 0, len(nos))
 		for n := range nos {
 			list = append(list, "'"+sqlQuote(n)+"'")
 		}
 		sort.Strings(list)
-		query := fmt.Sprintf("SELECT msgnr, text FROM t100 WHERE sprsl = '%s' AND arbgb = '%s' AND msgnr IN (\n%s )",
-			sqlQuote(lang), sqlQuote(class), strings.Join(list, ",\n"))
-		res, err := c.RunQuery(ctx, query, len(list))
-		if err != nil {
-			return fmt.Errorf("reading message texts for %s: %w", class, err)
-		}
-		if res == nil {
-			continue
-		}
-		for _, row := range res.Rows {
-			texts[class+"\x00"+cell(row, "MSGNR")] = cell(row, "TEXT")
+		for start := 0; start < len(list); start += batchSize {
+			end := start + batchSize
+			if end > len(list) {
+				end = len(list)
+			}
+			chunk := list[start:end]
+			query := fmt.Sprintf("SELECT msgnr, text\nFROM t100\nWHERE sprsl = '%s'\n  AND arbgb = '%s'\n  AND msgnr IN (\n%s )",
+				sqlQuote(lang), sqlQuote(class), strings.Join(chunk, ",\n"))
+			res, err := c.RunQuery(ctx, query, len(chunk))
+			if err != nil {
+				return fmt.Errorf("reading message texts for %s: %w", class, err)
+			}
+			if res == nil {
+				continue
+			}
+			for _, row := range res.Rows {
+				texts[class+"\x00"+cell(row, "MSGNR")] = cell(row, "TEXT")
+			}
 		}
 	}
 	for i := range msgs {
@@ -276,7 +337,9 @@ func renderMessage(text string, vars ...string) string {
 			continue
 		}
 		if i+1 < len(text) && text[i+1] >= '1' && text[i+1] <= '4' {
-			b.WriteString(vars[text[i+1]-'1'])
+			if idx := int(text[i+1] - '1'); idx < len(vars) {
+				b.WriteString(vars[idx])
+			}
 			i++
 			continue
 		}

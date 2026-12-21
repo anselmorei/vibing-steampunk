@@ -2,6 +2,11 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -173,6 +178,193 @@ func TestApplicationLogFilterNames(t *testing.T) {
 	}
 	if filter.From.IsZero() {
 		t.Error("since was dropped")
+	}
+}
+
+func TestApplicationLogFilterHandlesAndExternal(t *testing.T) {
+	filter, err := appLogFilterFrom(map[string]any{
+		"handles":     []any{" H1 ", "H2", "H1", ""},
+		"log_numbers": "00000000000000000001, 00000000000000000002",
+		"extnumber":   "4500012345*",
+	})
+	if err != nil {
+		t.Fatalf("appLogFilterFrom: %v", err)
+	}
+	if len(filter.Handles) != 2 || filter.Handles[0] != "H1" || filter.Handles[1] != "H2" {
+		t.Fatalf("unexpected handles: %+v", filter.Handles)
+	}
+	if len(filter.LogNumbers) != 2 || filter.LogNumbers[0] != "00000000000000000001" {
+		t.Fatalf("unexpected log_numbers: %+v", filter.LogNumbers)
+	}
+	if filter.External != "4500012345*" {
+		t.Fatalf("unexpected external: %q", filter.External)
+	}
+
+	// Alias spellings: log_handles (comma string) + external_id.
+	filter2, err := appLogFilterFrom(map[string]any{
+		"log_handles": "H_A, H_B",
+		"external_id": "EXT_99",
+	})
+	if err != nil {
+		t.Fatalf("appLogFilterFrom alias: %v", err)
+	}
+	if len(filter2.Handles) != 2 || filter2.External != "EXT_99" {
+		t.Fatalf("alias filter mismatch: %+v", filter2)
+	}
+}
+
+func TestGetApplicationLogRegisteredInFocusedAndExpert(t *testing.T) {
+	for _, mode := range []string{"focused", "expert"} {
+		s := serverForMode(t, mode)
+		if _, ok := s.mcpServer.ListTools()["GetApplicationLog"]; !ok {
+			t.Errorf("GetApplicationLog missing in %s mode", mode)
+		}
+	}
+}
+
+func TestHandleApplicationLog_ReadOnlyHandleLookupAndBaldatFailSoft(t *testing.T) {
+	const balhdrXML = `<?xml version="1.0" encoding="utf-8"?>
+<dataPreview:tableData xmlns:dataPreview="http://www.sap.com/adt/dataPreview">
+  <dataPreview:totalRows>1</dataPreview:totalRows>
+  <dataPreview:columns>
+    <dataPreview:metadata dataPreview:name="LOGNUMBER" dataPreview:type="CHAR"/>
+    <dataPreview:dataSet><dataPreview:data>00000000000000000042</dataPreview:data></dataPreview:dataSet>
+  </dataPreview:columns>
+  <dataPreview:columns>
+    <dataPreview:metadata dataPreview:name="LOG_HANDLE" dataPreview:type="CHAR"/>
+    <dataPreview:dataSet><dataPreview:data>005056A1B2C31EDF8899AA</dataPreview:data></dataPreview:dataSet>
+  </dataPreview:columns>
+  <dataPreview:columns>
+    <dataPreview:metadata dataPreview:name="OBJECT" dataPreview:type="CHAR"/>
+    <dataPreview:dataSet><dataPreview:data>ZORDER</dataPreview:data></dataPreview:dataSet>
+  </dataPreview:columns>
+  <dataPreview:columns>
+    <dataPreview:metadata dataPreview:name="SUBOBJECT" dataPreview:type="CHAR"/>
+    <dataPreview:dataSet><dataPreview:data>POST</dataPreview:data></dataPreview:dataSet>
+  </dataPreview:columns>
+  <dataPreview:columns>
+    <dataPreview:metadata dataPreview:name="EXTNUMBER" dataPreview:type="CHAR"/>
+    <dataPreview:dataSet><dataPreview:data>ORD-42</dataPreview:data></dataPreview:dataSet>
+  </dataPreview:columns>
+  <dataPreview:columns>
+    <dataPreview:metadata dataPreview:name="ALDATE" dataPreview:type="DATS"/>
+    <dataPreview:dataSet><dataPreview:data>20261221</dataPreview:data></dataPreview:dataSet>
+  </dataPreview:columns>
+  <dataPreview:columns>
+    <dataPreview:metadata dataPreview:name="ALTIME" dataPreview:type="TIMS"/>
+    <dataPreview:dataSet><dataPreview:data>101500</dataPreview:data></dataPreview:dataSet>
+  </dataPreview:columns>
+  <dataPreview:columns>
+    <dataPreview:metadata dataPreview:name="ALUSER" dataPreview:type="CHAR"/>
+    <dataPreview:dataSet><dataPreview:data>TESTUSER</dataPreview:data></dataPreview:dataSet>
+  </dataPreview:columns>
+  <dataPreview:columns>
+    <dataPreview:metadata dataPreview:name="ALPROG" dataPreview:type="CHAR"/>
+    <dataPreview:dataSet><dataPreview:data>ZCL_ORDER_POST</dataPreview:data></dataPreview:dataSet>
+  </dataPreview:columns>
+  <dataPreview:columns>
+    <dataPreview:metadata dataPreview:name="ALMODE" dataPreview:type="CHAR"/>
+    <dataPreview:dataSet><dataPreview:data>D</dataPreview:data></dataPreview:dataSet>
+  </dataPreview:columns>
+  <dataPreview:columns>
+    <dataPreview:metadata dataPreview:name="MSG_CNT_AL" dataPreview:type="INT4"/>
+    <dataPreview:dataSet><dataPreview:data>3</dataPreview:data></dataPreview:dataSet>
+  </dataPreview:columns>
+</dataPreview:tableData>`
+
+	var queries []string
+	sap := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.EqualFold(r.Header.Get("X-CSRF-Token"), "fetch") {
+			w.Header().Set("X-CSRF-Token", "tok")
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if strings.Contains(r.URL.Path, "freestyle") {
+			raw, _ := io.ReadAll(r.Body)
+			sql := string(raw)
+			queries = append(queries, sql)
+			if strings.Contains(strings.ToLower(sql), "from balhdr") {
+				w.Header().Set("Content-Type", "application/xml")
+				_, _ = w.Write([]byte(balhdrXML))
+				return
+			}
+			// Simulate BALDAT / DD03L denial to verify fail-soft header preservation.
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte("No authorization for BALDAT"))
+			return
+		}
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer sap.Close()
+
+	srv := NewServer(&Config{
+		BaseURL: sap.URL, Username: "TESTUSER", Password: "pw", Client: "080", Language: "EN",
+		Mode: "focused", ReadOnly: true,
+	})
+
+	// Pass > 40 handles to exercise handle capping + BALDAT fail-soft.
+	manyHandles := make([]any, 45)
+	manyHandles[0] = "005056A1B2C31EDF8899AA"
+	for i := 1; i < len(manyHandles); i++ {
+		manyHandles[i] = fmt.Sprintf("H%021d", i)
+	}
+	res, err := srv.handleApplicationLog(context.Background(), newTraceToolReq(map[string]any{
+		"handles":              manyHandles,
+		"messages":             true,
+		"max_messages_per_log": float64(8),
+	}))
+	if err != nil {
+		t.Fatalf("handleApplicationLog err: %v", err)
+	}
+	if res.IsError {
+		t.Fatalf("expected fail-soft success on BALDAT 403, got error: %+v", res.Content)
+	}
+	txt, ok := res.Content[0].(mcp.TextContent)
+	if !ok {
+		t.Fatalf("unexpected content type: %T", res.Content[0])
+	}
+	var parsed appLogResult
+	if err := json.Unmarshal([]byte(txt.Text), &parsed); err != nil {
+		t.Fatalf("invalid JSON result: %v (%s)", err, txt.Text)
+	}
+	if parsed.Count != 1 || len(parsed.Entries) != 1 || parsed.Entries[0].LogHandle != "005056A1B2C31EDF8899AA" {
+		t.Fatalf("expected 1 BALHDR entry preserved on fail-soft, got %+v", parsed)
+	}
+	joinedNotes := strings.Join(parsed.Notes, " | ")
+	if !strings.Contains(joinedNotes, "handles capped at 40") {
+		t.Errorf("expected handle cap note, got %v", parsed.Notes)
+	}
+	if !strings.Contains(joinedNotes, noteLogBodiesMissing) {
+		t.Errorf("expected BALDAT fail-soft note, got %v", parsed.Notes)
+	}
+	if len(queries) == 0 || !strings.Contains(queries[0], "log_handle IN (") {
+		t.Errorf("expected BALHDR lookup by log_handle IN, got queries=%v", queries)
+	}
+}
+
+func TestApplicationLogFilterValidationAndFloatCaps(t *testing.T) {
+	// Huge float max_results must not overflow int64 on x86_64; fractional 0.5 must not set limit.
+	fHuge, err := appLogFilterFrom(map[string]any{"max_results": 1e20})
+	if err != nil {
+		t.Fatalf("appLogFilterFrom(1e20) err: %v", err)
+	}
+	if fHuge.Limit <= maxAppLogLimit {
+		t.Fatalf("expected huge max_results to exceed %d so handler emits cap note, got %d", maxAppLogLimit, fHuge.Limit)
+	}
+	fFrac, err := appLogFilterFrom(map[string]any{"max_results": 0.5})
+	if err != nil {
+		t.Fatalf("appLogFilterFrom(0.5) err: %v", err)
+	}
+	if fFrac.Limit != 0 {
+		t.Fatalf("expected fractional 0.5 max_results to stay 0 (default), got %d", fFrac.Limit)
+	}
+
+	// DDIC length guards reject oversized extnumber / handles.
+	if _, err := appLogFilterFrom(map[string]any{"extnumber": strings.Repeat("X", 101)}); err == nil {
+		t.Fatal("expected error for extnumber > 100 chars")
+	}
+	if _, err := appLogFilterFrom(map[string]any{"handles": []any{strings.Repeat("H", 33)}}); err == nil {
+		t.Fatal("expected error for handle > 32 chars")
 	}
 }
 

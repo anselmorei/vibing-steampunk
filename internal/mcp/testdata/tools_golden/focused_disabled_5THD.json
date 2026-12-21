@@ -1060,6 +1060,83 @@
         "idempotentHint": false,
         "openWorldHint": true
       },
+      "description": "Read SAP application log (SLG1) headers from BALHDR, optionally decoding BALDAT message clusters and resolving T100 message texts in pure ADT HTTP.",
+      "inputSchema": {
+        "properties": {
+          "extnumber": {
+            "description": "External ID (BALHDR.EXTNUMBER; supports '*' wildcard)",
+            "type": "string"
+          },
+          "from": {
+            "description": "Start date (YYYY-MM-DD or YYYYMMDD)",
+            "type": "string"
+          },
+          "handles": {
+            "description": "Specific BALHDR.LOG_HANDLE values to read (max 40; skips header scan)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "lang": {
+            "description": "Optional SAP or ISO language code for T100 texts (defaults to connection language)",
+            "type": "string"
+          },
+          "log_numbers": {
+            "description": "Specific BALHDR.LOGNUMBER values to read (max 40)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "max_messages_per_log": {
+            "description": "Maximum messages per log when messages=true (default: 50, max 200; prioritizes A/X/E then W then I/S)",
+            "type": "number"
+          },
+          "max_results": {
+            "description": "Maximum log headers to return (default: 50, max 200; capped at 40 when messages=true)",
+            "type": "number"
+          },
+          "messages": {
+            "description": "Decode BALDAT cluster messages and resolve T100 texts (default: false; fails soft to header-only if BALDAT is unavailable)",
+            "type": "boolean"
+          },
+          "object": {
+            "description": "SLG0 log object (BALHDR.OBJECT)",
+            "type": "string"
+          },
+          "program": {
+            "description": "Writing program (BALHDR.ALPROG)",
+            "type": "string"
+          },
+          "subobject": {
+            "description": "SLG0 log subobject (BALHDR.SUBOBJECT)",
+            "type": "string"
+          },
+          "to": {
+            "description": "End date (YYYY-MM-DD or YYYYMMDD)",
+            "type": "string"
+          },
+          "user": {
+            "description": "Username (BALHDR.ALUSER)",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "GetApplicationLog"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleApplicationLog-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
       "description": "Get result of an async task by ID. Returns status (running/completed/error) and result when done.",
       "inputSchema": {
         "properties": {

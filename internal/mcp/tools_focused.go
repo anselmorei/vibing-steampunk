@@ -95,9 +95,10 @@ func focusedToolSet() map[string]bool {
 		"DeleteTraceRequest": true, // Disarm SAT trace request
 		"DeleteTrace":        true, // Delete recorded SAT trace file
 
-		// SQL Trace / ST05 (2)
-		"GetSQLTraceState": true, // Check if SQL trace is active
-		"ListSQLTraces":    true, // List SQL trace files
+		// SQL Trace / ST05 & Application Log / SLG1 (3)
+		"GetApplicationLog": true, // Read SLG1 application logs and decoded BALDAT/T100 messages
+		"GetSQLTraceState":  true, // Check if SQL trace is active
+		"ListSQLTraces":     true, // List SQL trace files
 
 		// External Breakpoints via WebSocket (ZADT_VSP)
 		// REST API returns 403 CSRF, but WebSocket works perfectly

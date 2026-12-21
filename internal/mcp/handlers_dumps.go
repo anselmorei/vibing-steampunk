@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -69,6 +70,15 @@ const (
 	noteImpactUnanswerable    = "No unit of this dump has a where-used list that can answer. This is not a finding of zero callers."
 	noteNoLogBodies           = "Headers only. The messages live in the BALDAT cluster and are decoded on request: pass messages=true, or read one log with type=cluster_read, table=BALDAT, layout=applog."
 	noteLogTextsMissing       = "Message texts could not be read from T100; class, number and variables are still here."
+	noteLogBodiesMissing      = "Message bodies could not be read from BALDAT; log headers are still returned."
+)
+
+const (
+	maxAppLogLimit           = 200
+	maxAppLogMessagesLogs    = adt.MaxAppLogHandles
+	defaultAppLogMsgLogs     = 20
+	defaultAppLogMsgsPerLog  = 50
+	maxAppLogMsgsPerLog      = 200
 )
 
 // --- Listing and grouping ---
@@ -376,22 +386,65 @@ type appLogResult struct {
 }
 
 func (s *Server) handleApplicationLog(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	filter, err := appLogFilterFrom(request.GetArguments())
+	args := request.GetArguments()
+	filter, err := appLogFilterFrom(args)
 	if err != nil {
 		return newToolResultError(err.Error()), nil
 	}
+
+	var notes []string
+	if len(filter.Handles) > adt.MaxAppLogHandles {
+		filter.Handles = filter.Handles[:adt.MaxAppLogHandles]
+		notes = append(notes, fmt.Sprintf("handles capped at %d per call.", adt.MaxAppLogHandles))
+	}
+	if len(filter.LogNumbers) > adt.MaxAppLogHandles {
+		filter.LogNumbers = filter.LogNumbers[:adt.MaxAppLogHandles]
+		notes = append(notes, fmt.Sprintf("log_numbers capped at %d per call.", adt.MaxAppLogHandles))
+	}
+
+	withMessages, _ := getBoolParam(args, "messages")
+	if filter.Limit > maxAppLogLimit {
+		filter.Limit = maxAppLogLimit
+		notes = append(notes, fmt.Sprintf("max_results capped at %d.", maxAppLogLimit))
+	}
+	if withMessages {
+		if filter.Limit <= 0 && len(filter.Handles) == 0 && len(filter.LogNumbers) == 0 {
+			filter.Limit = defaultAppLogMsgLogs
+		} else if filter.Limit > maxAppLogMessagesLogs {
+			filter.Limit = maxAppLogMessagesLogs
+			notes = append(notes, fmt.Sprintf("messages=true caps max_results at %d to bound BALDAT cluster reads.", maxAppLogMessagesLogs))
+		}
+	}
+
 	entries, err := s.adtClient.ApplicationLog(ctx, filter)
 	if err != nil {
 		return newToolResultError(fmt.Sprintf("Failed to read the application log: %v", err)), nil
 	}
-	notes := []string{noteNoLogBodies}
-	if withMessages, _ := getBoolParam(request.GetArguments(), "messages"); withMessages {
-		notes = nil
-		if err := s.adtClient.AttachAppLogMessages(ctx, s.adtClient.Language(), entries); err != nil {
-			if !strings.Contains(err.Error(), "message texts") {
+	if !withMessages {
+		notes = append(notes, noteNoLogBodies)
+	} else if len(entries) > 0 {
+		maxPerLog := defaultAppLogMsgsPerLog
+		if n, ok := firstNumber(args, "max_messages_per_log"); ok && !math.IsNaN(n) && n >= 1 {
+			if n > float64(maxAppLogMsgsPerLog) {
+				maxPerLog = maxAppLogMsgsPerLog
+				notes = append(notes, fmt.Sprintf("max_messages_per_log capped at %d.", maxAppLogMsgsPerLog))
+			} else {
+				maxPerLog = int(n)
+			}
+		}
+		lang := firstString(args, "lang", "language")
+		if lang == "" {
+			lang = s.adtClient.Language()
+		}
+		if err := s.adtClient.AttachAppLogMessagesWithOptions(ctx, lang, entries, maxPerLog); err != nil {
+			if ctx.Err() != nil {
 				return newToolResultError(fmt.Sprintf("Failed to read the log messages: %v", err)), nil
 			}
-			notes = append(notes, noteLogTextsMissing)
+			if strings.Contains(err.Error(), "message texts") {
+				notes = append(notes, noteLogTextsMissing)
+			} else {
+				notes = append(notes, fmt.Sprintf("%s (%v)", noteLogBodiesMissing, err))
+			}
 		}
 	}
 	return newToolResultJSON(appLogResult{
@@ -502,13 +555,42 @@ func dumpFilterFrom(args map[string]any) (adt.DumpFilter, []string, error) {
 
 func appLogFilterFrom(args map[string]any) (adt.AppLogFilter, error) {
 	filter := adt.AppLogFilter{
-		Program:   firstString(args, "program"),
-		User:      firstString(args, "user"),
-		Object:    firstString(args, "object", "log_object"),
-		SubObject: firstString(args, "subobject", "sub_object"),
+		Handles:    firstStringList(args, "handles", "log_handles"),
+		LogNumbers: firstStringList(args, "log_numbers"),
+		External:   firstString(args, "extnumber", "external_id"),
+		Program:    firstString(args, "program"),
+		User:       firstString(args, "user"),
+		Object:     firstString(args, "object", "log_object"),
+		SubObject:  firstString(args, "subobject", "sub_object"),
 	}
-	if n, ok := firstNumber(args, "max_results", "top", "limit"); ok && n > 0 {
-		filter.Limit = int(n)
+	if len(filter.External) > 100 {
+		return adt.AppLogFilter{}, fmt.Errorf("extnumber exceeds max DDIC length (100 chars)")
+	}
+	if len(filter.Program) > 60 {
+		return adt.AppLogFilter{}, fmt.Errorf("program exceeds max DDIC length (60 chars)")
+	}
+	if len(filter.User) > 20 {
+		return adt.AppLogFilter{}, fmt.Errorf("user exceeds max DDIC length (20 chars)")
+	}
+	if len(filter.Object) > 30 || len(filter.SubObject) > 30 {
+		return adt.AppLogFilter{}, fmt.Errorf("object/subobject exceeds max DDIC length (30 chars)")
+	}
+	for _, h := range filter.Handles {
+		if len(h) > 32 {
+			return adt.AppLogFilter{}, fmt.Errorf("handle %q exceeds max DDIC length (32 chars)", h)
+		}
+	}
+	for _, ln := range filter.LogNumbers {
+		if len(ln) > 32 {
+			return adt.AppLogFilter{}, fmt.Errorf("log_number %q exceeds max DDIC length (32 chars)", ln)
+		}
+	}
+	if n, ok := firstNumber(args, "max_results", "top", "limit"); ok && !math.IsNaN(n) && n >= 1 {
+		if n > float64(maxAppLogLimit) {
+			filter.Limit = maxAppLogLimit + 1
+		} else {
+			filter.Limit = int(n)
+		}
 	}
 
 	var err error
@@ -519,6 +601,49 @@ func appLogFilterFrom(args map[string]any) (adt.AppLogFilter, error) {
 		return adt.AppLogFilter{}, err
 	}
 	return filter, nil
+}
+
+// firstStringList reads a slice of non-empty trimmed strings under any of the
+// given keys, accepting JSON arrays ([]any / []string) or comma-separated text.
+func firstStringList(args map[string]any, names ...string) []string {
+	for _, name := range names {
+		raw, ok := args[name]
+		if !ok || raw == nil {
+			continue
+		}
+		var items []string
+		switch v := raw.(type) {
+		case []string:
+			items = v
+		case []any:
+			for _, elem := range v {
+				if s, ok := elem.(string); ok {
+					items = append(items, s)
+				}
+			}
+		case string:
+			for _, part := range strings.Split(v, ",") {
+				items = append(items, part)
+			}
+		}
+		seen := make(map[string]struct{}, len(items))
+		out := make([]string, 0, len(items))
+		for _, item := range items {
+			trimmed := strings.TrimSpace(item)
+			if trimmed == "" {
+				continue
+			}
+			if _, dup := seen[trimmed]; dup {
+				continue
+			}
+			seen[trimmed] = struct{}{}
+			out = append(out, trimmed)
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return nil
 }
 
 // toleranceFrom reads the correlation window.

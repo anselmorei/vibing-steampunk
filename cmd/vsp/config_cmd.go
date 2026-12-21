@@ -841,8 +841,8 @@ func GetAllToolNames() []string {
 		"AnalyzeCallGraph", "CompareCallGraphs", "TraceExecution",
 		// System info
 		"GetSystemInfo", "GetInstalledComponents", "GetConnectionInfo", "GetFeatures",
-		// Dumps / traces
-		"ListDumps", "GetDump", "ListTraces", "GetTrace",
+		// Dumps / traces / logs
+		"ListDumps", "GetDump", "GetApplicationLog", "ListTraces", "GetTrace",
 		"GetSQLTraceState", "ListSQLTraces",
 		// File I/O
 		"ImportFromFile", "ExportToFile", "DeployFromFile", "SaveToFile",
