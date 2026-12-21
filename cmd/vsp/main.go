@@ -189,7 +189,7 @@ func init() {
 	rootCmd.Flags().StringVar(&cfg.TransportChoice, "transport-choice", "auto", "A write with no transport named: auto picks the object's own or an open request of yours that fits (and creates one with --enable-transports); off leaves it to SAP, which generates a request per write")
 
 	// Mode options
-	rootCmd.Flags().StringVar(&cfg.Mode, "mode", "hyperfocused", "Tool mode: hyperfocused (single universal SAP tool), focused (104 tools), or expert (153 tools)")
+	rootCmd.Flags().StringVar(&cfg.Mode, "mode", "hyperfocused", "Tool mode: hyperfocused (single universal SAP tool), focused (104 tools), expert (153 tools), or zee (clean-core ADT HTTP allowlist)")
 	rootCmd.Flags().StringVar(&cfg.DisabledGroups, "disabled-groups", "", "Disable tool groups: 5/U=UI5, T=Tests, H=HANA, D=Debug, GC=gCTS, N=i18n")
 
 	// Transport options
@@ -720,8 +720,8 @@ func validateConfig() error {
 	}
 
 	// Validate mode
-	if cfg.Mode != "focused" && cfg.Mode != "expert" && cfg.Mode != "hyperfocused" {
-		return fmt.Errorf("invalid mode: %s (must be 'focused', 'expert', or 'hyperfocused')", cfg.Mode)
+	if cfg.Mode != "focused" && cfg.Mode != "expert" && cfg.Mode != "hyperfocused" && cfg.Mode != "zee" {
+		return fmt.Errorf("invalid mode: %s (must be 'focused', 'expert', 'hyperfocused', or 'zee')", cfg.Mode)
 	}
 
 	// Check if we have either basic auth or cookies will be processed

@@ -35,6 +35,10 @@ func (s *Server) registerTools(mode string, disabledGroups string, toolsConfig m
 
 	groups := toolGroups()
 	focusedTools := focusedToolSet()
+	var zeeTools map[string]bool
+	if mode == "zee" {
+		zeeTools = zeeToolSet()
+	}
 
 	// Build set of disabled tools based on disabledGroups string
 	disabledTools := make(map[string]bool)
@@ -48,6 +52,11 @@ func (s *Server) registerTools(mode string, disabledGroups string, toolsConfig m
 
 	// Helper to check if tool should be registered
 	shouldRegister := func(toolName string) bool {
+		// Fail-closed boundary for --mode zee: .vsp.json toolsConfig may further
+		// disable tools, but must never widen --mode zee beyond zeeToolSet().
+		if mode == "zee" && !zeeTools[toolName] {
+			return false
+		}
 		// Priority 1: Check granular tool config from .vsp.json (highest priority)
 		if toolsConfig != nil {
 			if enabled, exists := toolsConfig[toolName]; exists {
@@ -61,6 +70,9 @@ func (s *Server) registerTools(mode string, disabledGroups string, toolsConfig m
 		// Priority 3: Check mode
 		if mode == "expert" {
 			return true // Expert mode: register all tools (except disabled)
+		}
+		if mode == "zee" {
+			return true // Already verified in zeeTools above
 		}
 		return focusedTools[toolName] // Focused mode: only whitelisted tools (except disabled)
 	}
@@ -84,7 +96,7 @@ func (s *Server) registerTools(mode string, disabledGroups string, toolsConfig m
 	// Register all tools
 	s.registerUnifiedTools(shouldRegister)
 	s.registerReadTools(shouldRegister)
-	s.registerSystemTools(shouldRegister)
+	s.registerSystemTools(mode, shouldRegister)
 	s.registerAnalysisTools(shouldRegister)
 	s.registerDiagnosticsTools(shouldRegister)
 	s.registerDebuggerTools(shouldRegister)
@@ -110,4 +122,9 @@ func (s *Server) registerTools(mode string, disabledGroups string, toolsConfig m
 
 	// Register tool aliases for common operations
 	s.registerToolAliases(shouldRegister)
+
+	// Register Zee-only pure-ADT standalone tools (never registered in focused/expert/hyperfocused)
+	if mode == "zee" {
+		s.registerZeeOnlyTools(shouldRegister)
+	}
 }

@@ -102,6 +102,12 @@ func NewADTDebugger(transport ADTTransport, user string) *Debugger {
 	return &Debugger{adt: transport, user: strings.ToUpper(strings.TrimSpace(user))}
 }
 
+// Engaged reports whether an ABAP debug listener or attached debuggee is active
+// on this session.
+func (d *Debugger) Engaged() bool {
+	return d != nil && d.engaged
+}
+
 // Close releases the pinned connection. It first tries to leave the system
 // tidy: an attached debuggee and a registered listener both outlive the
 // conversation otherwise, and a stale ABDBG_LISTENER row blocks the next attach.

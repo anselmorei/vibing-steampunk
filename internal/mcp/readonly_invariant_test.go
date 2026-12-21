@@ -318,7 +318,7 @@ func synthValue(name, typ, dir string) (any, bool) {
 		return "ZDEMO_REPORT2", true
 	case "object_type", "objType", "type1", "type2":
 		return "PROG", true
-	case "class_name":
+	case "class_name", "class":
 		return "ZCL_DEMO", true
 	case "interface_name":
 		return "ZIF_DEMO", true
@@ -947,8 +947,8 @@ func readOnlyConfig(base string) *Config {
 	}
 }
 
-// runAll calls every registered tool and every SAP() action once.
-func (env *invariantEnv) runAll(expert *Server, tools map[string]mcp.Tool, cases []actionCase) []probeOutcome {
+// runAll calls every registered tool (expert + zee-only) and every SAP() action once.
+func (env *invariantEnv) runAll(expert *Server, zeeOnly []string, tools map[string]mcp.Tool, cases []actionCase) []probeOutcome {
 	var out []probeOutcome
 	for _, name := range expert.RegisteredTools() {
 		name := name
@@ -960,6 +960,17 @@ func (env *invariantEnv) runAll(expert *Server, tools map[string]mcp.Tool, cases
 			}
 			return st.Handler(ctx, newRequest(mergeArgs(nil, args)))
 		}, "expert"))
+	}
+	for _, name := range zeeOnly {
+		name := name
+		args := synthArgs(tools[name], env.dir)
+		out = append(out, env.run("tool "+name, func(ctx context.Context, s *Server) (*mcp.CallToolResult, error) {
+			st, ok := s.mcpServer.ListTools()[name]
+			if !ok {
+				return nil, fmt.Errorf("tool %s not registered", name)
+			}
+			return st.Handler(ctx, newRequest(mergeArgs(nil, args)))
+		}, "zee"))
 	}
 	for _, c := range cases {
 		c := c
@@ -989,12 +1000,21 @@ func TestReadOnlyInvariant(t *testing.T) {
 	for name, st := range handlers {
 		tools[name] = st.Tool
 	}
+	zee := NewServer(&Config{BaseURL: env.sap.srv.URL, Mode: "zee", ReadOnly: true})
+	var zeeOnly []string
+	for name, st := range zee.mcpServer.ListTools() {
+		if _, inExpert := tools[name]; !inExpert {
+			tools[name] = st.Tool
+			zeeOnly = append(zeeOnly, name)
+		}
+	}
+	sort.Strings(zeeOnly)
 
 	cases := append(actionCases(), expert.tableCases()...)
 	outcomes := make([]probeOutcome, 0, 2*(len(tools)+len(cases)))
 	for _, world := range []string{"present", "absent"} {
 		env.sap.absent.Store(world == "absent")
-		for _, o := range env.runAll(expert, tools, cases) {
+		for _, o := range env.runAll(expert, zeeOnly, tools, cases) {
 			o.World = world
 			outcomes = append(outcomes, o)
 		}

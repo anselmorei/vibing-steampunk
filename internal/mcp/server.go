@@ -418,6 +418,7 @@ func (s *Server) ServeHTTP(addr string) error {
 	if s.adtClient != nil {
 		defer func() { _ = s.adtClient.CloseTransport() }()
 	}
+	defer s.closeDebugSession(context.Background())
 	apiKey := strings.TrimSpace(os.Getenv("VSP_HTTP_API_KEY"))
 	if apiKey == "" && !isLoopbackAddr(addr) {
 		return fmt.Errorf("refusing to serve %s without authentication: set VSP_HTTP_API_KEY (it exposes every ADT tool under your SAP credentials)", addr)

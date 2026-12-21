@@ -154,6 +154,7 @@ var readOnlyClasses = map[string]surfaceClass{
 	"tool UnlockObject":             clsRead, // releases a lock; READ locks stay allowed under --read-only
 
 	// --- tools: writes ---
+	"tool AMDPADTSetBreakpoint":     clsMutate,
 	"tool Activate":                 clsMutate,
 	"tool ActivateMultiple":         clsMutate,
 	"tool ActivatePackage":          clsMutate,
@@ -202,6 +203,9 @@ var readOnlyClasses = map[string]surfaceClass{
 	"tool AMDPSetBreakpoint":        knownGap(kindMutate, gapAMDP),
 
 	// --- tools: execution ---
+	"tool AMDPADTStart":       clsExecute,
+	"tool AMDPADTAwait":       clsExecute,
+	"tool AMDPADTStop":        clsExecute,
 	"tool CallRFC":            clsExecute,
 	"tool ExecuteABAP":        clsExecute,
 	"tool RunClass":           clsExecute,

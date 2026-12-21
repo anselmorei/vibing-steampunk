@@ -6,19 +6,23 @@ package mcp
 // Short codes: 5/U=UI5, T=Tests, H=HANA, D=Debug, C=CTS, G=Git, R=Reports, I=Install, N=i18N, X=Experimental
 func toolGroups() map[string][]string {
 	groups := map[string][]string{
-		"5": { // UI5/BSP tools (also mapped as "U") - read-only, write ops need custom plugin
+		"5": { // UI5/BSP tools (also mapped as "U")
 			"UI5ListApps", "UI5GetApp", "UI5GetFileContent",
+			"UI5UploadFile", "UI5DeleteFile", "UI5CreateApp", "UI5DeleteApp",
 		},
 		"T": { // Test tools
-			"RunUnitTests", "RunATCCheck",
+			"RunUnitTests", "RunATCCheck", "GetCodeCoverage",
 		},
-		"H": { // HANA/AMDP debugger
+		"H": { // HANA/AMDP debugger (ZADT_VSP + ADT-native in --mode zee)
 			"AMDPDebuggerStart", "AMDPDebuggerResume", "AMDPDebuggerStop",
 			"AMDPDebuggerStep", "AMDPGetVariables", "AMDPSetBreakpoint", "AMDPGetBreakpoints",
+			"AMDPADTStart", "AMDPADTSetBreakpoint", "AMDPADTAwait", "AMDPADTStop",
 		},
-		"D": { // ABAP debugger (session tools - breakpoints via WebSocket ZADT_VSP)
+		"D": { // ABAP & ADT-native AMDP debugger tools
+			"SetBreakpoint", "GetBreakpoints", "DeleteBreakpoint",
 			"DebuggerListen", "DebuggerAttach", "DebuggerDetach",
 			"DebuggerStep", "DebuggerGetStack", "DebuggerGetVariables",
+			"AMDPADTStart", "AMDPADTSetBreakpoint", "AMDPADTAwait", "AMDPADTStop",
 		},
 		"C": { // CTS/Transport tools
 			"ListTransports", "GetTransport",

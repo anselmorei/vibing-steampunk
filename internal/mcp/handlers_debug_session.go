@@ -59,17 +59,22 @@ func (s *Server) debugger(ctx context.Context) (*debugSession, error) {
 	}
 
 	user := s.config.Username
-	if c, err := s.dialRFC(ctx, nil); err == nil {
-		dbg, derr := saprfc.NewDebugger(ctx, c, user)
-		if derr == nil {
-			s.debugSess = &debugSession{dbg: dbg, conn: c, route: "rfc", user: user}
-			return s.debugSess, nil
+	if s.config.Mode != "zee" {
+		if c, err := s.dialRFC(ctx, nil); err == nil {
+			dbg, derr := saprfc.NewDebugger(ctx, c, user)
+			if derr == nil {
+				s.debugSess = &debugSession{dbg: dbg, conn: c, route: "rfc", user: user}
+				return s.debugSess, nil
+			}
+			_ = c.Close(ctx)
 		}
-		_ = c.Close(ctx)
 	}
 
 	transport, httpTransport, err := s.statefulADTSession()
 	if err != nil {
+		if s.config.Mode == "zee" {
+			return nil, fmt.Errorf("no debug session: a stateful ADT session could not be opened: %w", err)
+		}
 		return nil, fmt.Errorf("no debug session: neither an RFC channel nor a stateful ADT session could be opened: %w", err)
 	}
 	s.debugSess = &debugSession{

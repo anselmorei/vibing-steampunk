@@ -1,0 +1,2782 @@
+[
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Wait for an ADT-native AMDP breakpoint stop or acknowledgement event over standard SAP ADT HTTP (no ZADT_VSP required).",
+      "inputSchema": {
+        "properties": {
+          "max_events": {
+            "description": "Maximum number of debugger events to poll before returning (default: 12)",
+            "type": "number"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "AMDPADTAwait"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleAMDPADTAwait-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Set a line breakpoint inside an AMDP method body over standard SAP ADT HTTP (requires an active AMDPADTStart session; no ZADT_VSP required).",
+      "inputSchema": {
+        "properties": {
+          "class": {
+            "description": "ABAP class name containing the AMDP method (e.g., 'ZCL_MY_AMDP')",
+            "type": "string"
+          },
+          "line": {
+            "description": "1-based line number inside the AMDP method body",
+            "type": "number"
+          }
+        },
+        "required": [
+          "class",
+          "line"
+        ],
+        "type": "object"
+      },
+      "name": "AMDPADTSetBreakpoint"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleAMDPADTSetBreakpoint-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Start an ADT-native AMDP (HANA SQLScript) debug session over standard SAP ADT HTTP (/sap/bc/adt/amdp/debugger/*) with no ZADT_VSP required.",
+      "inputSchema": {
+        "properties": {
+          "user": {
+            "description": "SAP user to debug (defaults to the connected logon user)",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "AMDPADTStart"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleAMDPADTStart-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Terminate the active ADT-native AMDP debug session over standard SAP ADT HTTP (no ZADT_VSP required).",
+      "inputSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "AMDPADTStop"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleAMDPADTStop-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Activate an ABAP object",
+      "inputSchema": {
+        "properties": {
+          "object_name": {
+            "description": "Technical name of the object (e.g., ZTEST)",
+            "type": "string"
+          },
+          "object_url": {
+            "description": "ADT URL of the object (e.g., /sap/bc/adt/programs/programs/ZTEST)",
+            "type": "string"
+          },
+          "timeout": {
+            "description": "Seconds this call may take in all (default: the server's --call-timeout; without one, each request to SAP is limited to 60s). When it runs out the call returns a timeout message; the work may still be running on SAP.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "object_url",
+          "object_name"
+        ],
+        "type": "object"
+      },
+      "name": "Activate"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleActivate-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Activate multiple ABAP objects in a single ADT request, resolving mutual dependencies between them (same behaviour as Eclipse ADT). Use when includes and their main program must be activated together.",
+      "inputSchema": {
+        "properties": {
+          "objects": {
+            "description": "Objects to activate. Each item can be:\n  - {\"url\": \"/sap/bc/adt/programs/programs/zprog\", \"name\": \"ZPROG\"}\n  - \"TYPE NAME\" shorthand, e.g. \"PROG ZPROG\", \"INCL ZPROG_TOP\", \"CLAS ZCL_X\"",
+            "type": "array"
+          },
+          "timeout": {
+            "description": "Seconds this call may take in all (default: the server's --call-timeout; without one, each request to SAP is limited to 60s). When it runs out the call returns a timeout message; the work may still be running on SAP.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "objects"
+        ],
+        "type": "object"
+      },
+      "name": "ActivateMultiple"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleActivateMultiple-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Compare two versions of an ABAP object with unified diff. Use version URIs from GetRevisions. Use 'current' as version2_uri to compare against the active version.",
+      "inputSchema": {
+        "properties": {
+          "include": {
+            "description": "Class include type for CLAS: main, definitions, implementations, macros, testclasses",
+            "type": "string"
+          },
+          "name": {
+            "description": "Object name",
+            "type": "string"
+          },
+          "parent": {
+            "description": "Function group name (required for FUNC type)",
+            "type": "string"
+          },
+          "type": {
+            "description": "Object type: PROG, CLAS, INTF, FUNC, INCL, DDLS, BDEF, SRVD",
+            "type": "string"
+          },
+          "version1_uri": {
+            "description": "Version URI for first (older) version, from GetRevisions",
+            "type": "string"
+          },
+          "version2_uri": {
+            "description": "Version URI for second (newer) version, from GetRevisions. Default: 'current' (compare against active version)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "version1_uri"
+        ],
+        "type": "object"
+      },
+      "name": "CompareVersions"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleCompareVersions-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Create a new ABAP object. Supports: PROG/P (program), CLAS/OC (class), INTF/OI (interface), PROG/I (include), FUGR/F (function group), FUGR/FF (function module), DEVC/K (package), DDLS/DF (CDS view), DCLS/DL or DCLS (CDS access control), DDLX/EX or DDLX (CDS metadata extension), TABL/DT or TABL (DDIC table), TABL/DS or STRU (DDIC structure), BDEF/BDO (behavior definition), SRVD/SRV (service definition), SRVB/SVB (service binding), MSAG/N (message class)",
+      "inputSchema": {
+        "properties": {
+          "abap_language_version": {
+            "description": "Optional ABAP language version (e.g., '5' for ABAP for Cloud Development, '2' for Key User). Omit to inherit from package TDEVC.",
+            "type": "string"
+          },
+          "binding_category": {
+            "description": "For SRVB: '0' = UI (User Interface), '1' = A2X (Web API). Default: '0' (UI). Values follow SAP domain SRVB_BND_CATEGORY.",
+            "type": "string"
+          },
+          "binding_type": {
+            "description": "For SRVB: binding protocol type (default: 'ODATA')",
+            "type": "string"
+          },
+          "binding_version": {
+            "description": "For SRVB: OData version 'V2' or 'V4'. Defaults to 'V2' - pass 'V4' explicitly for Fiori Elements V4 apps, otherwise a V2 binding is created silently.",
+            "type": "string"
+          },
+          "description": {
+            "description": "Object description",
+            "type": "string"
+          },
+          "language": {
+            "description": "For MSAG/N: original language of the class and its messages (ISO, e.g. EN, DE); defaults to the session language",
+            "type": "string"
+          },
+          "messages": {
+            "description": "For MSAG/N: initial messages as {\"001\": \"text\", ...}",
+            "properties": {},
+            "type": "object"
+          },
+          "name": {
+            "description": "Object name (e.g., ZTEST_PROGRAM)",
+            "type": "string"
+          },
+          "object_type": {
+            "description": "Object type: PROG/P, CLAS/OC, INTF/OI, PROG/I, FUGR/F, FUGR/FF, DEVC/K, DDLS/DF, DCLS/DL (or DCLS), DDLX/EX (or DDLX), TABL/DT (or TABL), TABL/DS (or STRU), BDEF/BDO, SRVD/SRV, SRVB/SVB, MSAG/N",
+            "type": "string"
+          },
+          "package_name": {
+            "description": "Package name (e.g., $TMP for local, ZPACKAGE for transportable)",
+            "type": "string"
+          },
+          "parent_name": {
+            "description": "Parent name (required for function modules - the function group name)",
+            "type": "string"
+          },
+          "rfc_enabled": {
+            "description": "For FUGR/FF: make the module remote-enabled (RFC). Remote-enabled modules must pass every parameter by value",
+            "type": "boolean"
+          },
+          "service_definition": {
+            "description": "For SRVB: the service definition name to bind",
+            "type": "string"
+          },
+          "source": {
+            "description": "For FUGR/FF: full module source including the signature (FUNCTION ... IMPORTING VALUE(iv_x) TYPE i ... ENDFUNCTION.) - a function module's interface lives in its source",
+            "type": "string"
+          },
+          "transport": {
+            "description": "Transport request number (required for non-local packages)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_type",
+          "name",
+          "description",
+          "package_name"
+        ],
+        "type": "object"
+      },
+      "name": "CreateObject"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleCreateObject-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Create a DDIC transparent or RAP draft table from either a JSON field definition ('fields') or raw ADT DDL source ('ddl_source'). Handles full workflow: create → dbsettings → set source → activate. Supports common ABAP types: CHAR, NUMC, INT4, DEC, STRING, TIMESTAMPL, UUID, etc., as well as raw RAP draft DDL with '%admin : include sych_bdl_draft_admin_inc;'.",
+      "inputSchema": {
+        "properties": {
+          "abap_language_version": {
+            "description": "Optional ABAP language version (e.g., '5' for ABAP for Cloud Development, '2' for Key User). Omit to inherit from package TDEVC.",
+            "type": "string"
+          },
+          "client_dependent": {
+            "description": "Left out: add a key field CLIENT (abap.clnt) in front, unless the first key field has client type MANDT/CLIENT/CLNT/abap.clnt. A first key field NAMED MANDT or CLIENT typed with another data element (e.g. SYMANDT, ZMANDT) is refused unless this is true, which uses that field as the client field as is (false is refused: SAP may see a client field there). Named MANDT/CLIENT with a built-in type (CHAR3, INT4) is refused unless this is false, since SAP would make the table client-independent. true: client-dependent, same rules. false: client-independent table, no client field is added.",
+            "type": "boolean"
+          },
+          "ddl_source": {
+            "description": "Raw ADT DDL source (alternative to fields), e.g. '@EndUserText.label : ... define table z... { ... }', including RAP draft tables with '%admin : include sych_bdl_draft_admin_inc;'.",
+            "type": "string"
+          },
+          "delivery_class": {
+            "description": "Delivery class: A=Application (default), C=Customizing, L=Temporary",
+            "type": "string"
+          },
+          "description": {
+            "description": "Short description of the table",
+            "type": "string"
+          },
+          "fields": {
+            "description": "JSON array of fields (alternative to ddl_source): [{\"name\":\"ID\",\"type\":\"CHAR32\",\"key\":true},{\"name\":\"VALUE\",\"type\":\"STRING\",\"notNull\":true}]. Attributes: name, type, length, decimals, description, key, notNull; any other attribute is refused. Attribute names are case-insensitive. Types: CHAR/CHARnn, NUMC/NUMCnn, INT4, DEC, STRING, TIMESTAMPL, UUID, DATS, TIMS, MANDT/CLIENT/CLNT/abap.clnt (client types), or data element name. Client field: a first key field of client type (MANDT, CLIENT, CLNT or abap.clnt) is the client field; without one, a 'key client : abap.clnt' field is put in front (see client_dependent). Non-key client-typed data columns (e.g. SRC_CLIENT) are allowed; a client-typed key field after the first is refused.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Table name (uppercase, max 30 chars, must start with Z/Y)",
+            "type": "string"
+          },
+          "package": {
+            "description": "Target package (default: $TMP)",
+            "type": "string"
+          },
+          "transport": {
+            "description": "Transport request number (optional for $TMP)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ],
+        "type": "object"
+      },
+      "name": "CreateTable"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleCreateTable-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Create the test classes include for a class (required before writing test code)",
+      "inputSchema": {
+        "properties": {
+          "class_name": {
+            "description": "Name of the ABAP class",
+            "type": "string"
+          },
+          "lock_handle": {
+            "description": "Optional lock handle. Omit it and this call takes and releases its own lock on the parent class (#169).",
+            "type": "string"
+          },
+          "transport": {
+            "description": "Transport request number (optional for local packages)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class_name"
+        ],
+        "type": "object"
+      },
+      "name": "CreateTestInclude"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleCreateTestInclude-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Arm an ABAP runtime trace (SAT) request via ADT. Defaults to aggregate=false (non-aggregated) so GetTrace tool_type='statements' can read the full chronological call tree alongside dbAccesses. Filter by object_name/object_type (e.g. object_type='url' with '/sap/opu/odata/...' or 'functionmodule'/'report'/'transaction') to avoid catching vsp's own ADT calls.",
+      "inputSchema": {
+        "properties": {
+          "aggregate": {
+            "description": "Aggregate trace entries into hit list only (default: false — false records full call tree for tool_type='statements')",
+            "type": "boolean"
+          },
+          "client": {
+            "description": "SAP client number (defaults to the connected ADT client)",
+            "type": "string"
+          },
+          "db_events": {
+            "description": "Record database/OpenSQL events (default: true)",
+            "type": "boolean"
+          },
+          "description": {
+            "description": "Trace description label shown in SAT / ListTraces",
+            "type": "string"
+          },
+          "expires_minutes": {
+            "description": "Minutes until the armed request expires automatically (default: 30)",
+            "type": "number"
+          },
+          "max_minutes": {
+            "description": "Maximum recording duration in minutes (default: 30)",
+            "type": "number"
+          },
+          "max_runs": {
+            "description": "Maximum executions to record before disarming (default: 1)",
+            "type": "number"
+          },
+          "max_size_mb": {
+            "description": "Maximum trace file size in MB (default: 30)",
+            "type": "number"
+          },
+          "object_name": {
+            "description": "Target object name (e.g. ZCL_FOO, Z_MY_FM, IW32) or URL prefix when object_type='url' (e.g. /sap/opu/odata/sap/...)",
+            "type": "string"
+          },
+          "object_type": {
+            "description": "Object filter type: 'any' (default), 'report', 'functionmodule', 'transaction', 'url'",
+            "type": "string"
+          },
+          "process_type": {
+            "description": "Process filter type: 'any' (default), 'dialog', 'batch', 'rfc', 'http'",
+            "type": "string"
+          },
+          "rfc_tracing": {
+            "description": "Record RFC calls (default: true)",
+            "type": "boolean"
+          },
+          "server": {
+            "description": "Application server ('null' or omitted = current server, '*' = all servers)",
+            "type": "string"
+          },
+          "user": {
+            "description": "SAP username to trace (defaults to the connected ADT user)",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "CreateTraceRequest"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleCreateTraceRequest-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Attach to a debuggee that has hit a breakpoint. Use the debuggee_id from DebuggerListen result.",
+      "inputSchema": {
+        "properties": {
+          "debuggee_id": {
+            "description": "ID of the debuggee (from DebuggerListen result)",
+            "type": "string"
+          },
+          "user": {
+            "description": "User for debugging (defaults to current user)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "debuggee_id"
+        ],
+        "type": "object"
+      },
+      "name": "DebuggerAttach"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleDebuggerAttach-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Detach from the current debug session and release the debuggee.",
+      "inputSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "DebuggerDetach"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleDebuggerDetach-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Get the current call stack during a debug session.",
+      "inputSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "DebuggerGetStack"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleDebuggerGetStack-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Read variables at the current stop. With no argument it returns the stopped frame's own variables with their values; pass a composite id (from a previous answer) to expand a structure or table, or names to read specific ones.",
+      "inputSchema": {
+        "properties": {
+          "variable_ids": {
+            "description": "Leave empty for the locals; or a single composite id to expand; or variable names to read",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "DebuggerGetVariables"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleDebuggerGetVariables-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Wait for a debuggee to hit a breakpoint, attach to it, and report where it stopped. BLOCKING: it returns when something stops or the timeout expires. Listen and attach are one call because a debuggee is only attachable while it waits. Breakpoints fire only for code running in ANOTHER session, so trigger the code from elsewhere while this waits.",
+      "inputSchema": {
+        "properties": {
+          "timeout": {
+            "description": "Timeout in seconds (default: 60, max: 240)",
+            "type": "number"
+          },
+          "user": {
+            "description": "User to listen for (defaults to current user)",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "DebuggerListen"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleDebuggerListen-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Delete a breakpoint by ID, or pass 'all' to remove every breakpoint this session registered.",
+      "inputSchema": {
+        "properties": {
+          "breakpoint_id": {
+            "description": "ID of the breakpoint to delete, from SetBreakpoint or GetBreakpoints — or 'all'",
+            "type": "string"
+          }
+        },
+        "required": [
+          "breakpoint_id"
+        ],
+        "type": "object"
+      },
+      "name": "DeleteBreakpoint"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleDeleteBreakpoint-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Delete an ABAP object (requires lock)",
+      "inputSchema": {
+        "properties": {
+          "lock_handle": {
+            "description": "Optional lock handle. Omit it and this call takes and releases its own lock (#169).",
+            "type": "string"
+          },
+          "object_url": {
+            "description": "ADT URL of the object (e.g., /sap/bc/adt/programs/programs/ZTEST)",
+            "type": "string"
+          },
+          "transport": {
+            "description": "Transport request number (optional for local packages)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_url"
+        ],
+        "type": "object"
+      },
+      "name": "DeleteObject"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleDeleteObject-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Delete a recorded ABAP runtime trace (SAT) file by ID.",
+      "inputSchema": {
+        "properties": {
+          "trace_id": {
+            "description": "Trace ID from ListTraces, its ADT path, or an adt:// link",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id"
+        ],
+        "type": "object"
+      },
+      "name": "DeleteTrace"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleDeleteTrace-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Disarm an armed ABAP runtime trace (SAT) request by ID.",
+      "inputSchema": {
+        "properties": {
+          "request_id": {
+            "description": "Trace request ID from CreateTraceRequest or ListTraceRequests (or its full ADT URI)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "name": "DeleteTraceRequest"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleDeleteTraceRequest-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "✅ RECOMMENDED - Smart deploy from file: auto-detects if object exists and creates/updates accordingly. Solves token limit problem for large generated files (ML models, 3948+ lines). Example: DeployFromFile(file_path=\"/path/to/zcl_ml_iris.clas.abap\", package_name=\"$ZAML_IRIS\") deploys any size file. Workflow: Parse → Check existence → Create or Update → Lock → SyntaxCheck → Write → Unlock → Activate. Supports .clas.abap (and its .clas.testclasses/.locals_def/.locals_imp/.macros.abap includes), .prog.abap, .incl.abap, .intf.abap, .fugr.abap, function modules as {group}.fugr.{module}.abap (abapGit) or {group}.fugr.{module}.func.abap, RAP/CDS suffixes (.ddls.asddls, .dcls.asdcls, .ddlx.asddlxs, .bdef.asbdef, .srvd.srvdsrv), and DDIC DDL suffixes (.tabl.astablds, .stru.asstruds). A typed file deploys to the object in its file name (# for /), never the one in its content; a file whose main statement names another object is refused. A .prog.abap whose sibling .prog.xml says SUBC I is that include. A plain {name}.abap is typed from its first statement only when that statement names {name}; otherwise it is refused (or read as an include when no REPORT/CLASS/INTERFACE/FUNCTION statement opens it). Use this for all file-based deployments.",
+      "inputSchema": {
+        "properties": {
+          "description": {
+            "description": "Object title; used at creation; for an existing object it is updated once the source is written, even if activation then fails",
+            "type": "string"
+          },
+          "expected_source_hash": {
+            "description": "Optional sourceHash returned by GetSource(include_hash=true). Refuse an existing-object deployment if SAP source has changed.",
+            "type": "string"
+          },
+          "file_path": {
+            "description": "Absolute path to ABAP source file",
+            "type": "string"
+          },
+          "package_name": {
+            "description": "Package name (required for new objects, e.g., $ZAML_IRIS)",
+            "type": "string"
+          },
+          "timeout": {
+            "description": "Seconds this call may take in all (default: the server's --call-timeout; without one, each request to SAP is limited to 60s). When it runs out the call returns a timeout message; the work may still be running on SAP.",
+            "type": "number"
+          },
+          "transport": {
+            "description": "Transport request number (optional for local packages)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_path",
+          "package_name"
+        ],
+        "type": "object"
+      },
+      "name": "DeployFromFile"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleDeployFromFile-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Deploy objects from an embedded abapGit-format ZIP to a SAP package. Uses ADT native deployment (PROG, CLAS, INTF, DDLS, BDEF, SRVD). For full 158 object type support, install ZADT_VSP first.",
+      "inputSchema": {
+        "properties": {
+          "dry_run": {
+            "description": "Show deployment plan without deploying (default: false)",
+            "type": "boolean"
+          },
+          "name_filter": {
+            "description": "Deploy only objects matching this name pattern (e.g., 'ZCL_ABAPGIT_*')",
+            "type": "string"
+          },
+          "package": {
+            "description": "Target SAP package name (e.g., '$ZGIT'). Package will be created if it doesn't exist.",
+            "type": "string"
+          },
+          "source": {
+            "description": "Embedded dependency name: 'abapgit-standalone' (single ZABAPGIT program). The abapGit developer version is not deployed here; it is installed with the CLI: vsp install abapgit --edition dev",
+            "type": "string"
+          },
+          "timeout": {
+            "description": "Seconds this call may take in all (default: the server's --call-timeout; without one, each request to SAP is limited to 60s). When it runs out the call returns a timeout message; the work may still be running on SAP.",
+            "type": "number"
+          },
+          "type_filter": {
+            "description": "Deploy only objects of this type (e.g., 'PROG', 'CLAS', 'INTF')",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "package"
+        ],
+        "type": "object"
+      },
+      "name": "DeployZip"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleDeployZip-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Surgical string replacement on ABAP source code. Matches the Edit tool pattern for local files. Workflow: GetSource → FindReplace → SyntaxCheck → Lock → Update → Unlock → Activate. Example: EditSource(object_url=\"/sap/bc/adt/programs/programs/ZTEST\", old_string=\"METHOD foo.\\n  ENDMETHOD.\", new_string=\"METHOD foo.\\n  rv_result = 42.\\n  ENDMETHOD.\", replace_all=false, syntax_check=true). Requires unique match if replace_all=false. Use this for incremental edits between syntax checks - no need to download/upload full source!",
+      "inputSchema": {
+        "properties": {
+          "case_insensitive": {
+            "description": "If true, ignore case when matching old_string. Useful for renaming variables regardless of case. Default: false",
+            "type": "boolean"
+          },
+          "expected_source_hash": {
+            "description": "Optional sourceHash returned by GetSource(include_hash=true). After locking, refuse the edit if SAP source has changed.",
+            "type": "string"
+          },
+          "method": {
+            "description": "For CLAS only: constrain search/replace to this method only. Prevents accidental edits in other methods. (optional)",
+            "type": "string"
+          },
+          "new_string": {
+            "description": "Replacement string. Can be multiline (use \\n). Length can differ from old_string.",
+            "type": "string"
+          },
+          "object_url": {
+            "description": "ADT URL of object (e.g., /sap/bc/adt/programs/programs/ZTEST, /sap/bc/adt/oo/classes/zcl_test)",
+            "type": "string"
+          },
+          "old_string": {
+            "description": "Exact string to find and replace. Must be unique in source if replace_all=false. Include enough context (surrounding lines) to ensure uniqueness.",
+            "type": "string"
+          },
+          "replace_all": {
+            "description": "If true, replace all occurrences. If false (default), require unique match. Default: false",
+            "type": "boolean"
+          },
+          "syntax_check": {
+            "description": "If true (default), validate syntax before saving. If syntax errors found, changes are NOT saved. Default: true",
+            "type": "boolean"
+          },
+          "timeout": {
+            "description": "Seconds this call may take in all (default: the server's --call-timeout; without one, each request to SAP is limited to 60s). When it runs out the call returns a timeout message; the work may still be running on SAP.",
+            "type": "number"
+          },
+          "transport": {
+            "description": "Transport request number (required for objects not in $TMP package)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_url",
+          "old_string",
+          "new_string"
+        ],
+        "type": "object"
+      },
+      "name": "EditSource"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleEditSource-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Export ABAP object from SAP system to local file. Saves source code with appropriate file extension. Supports: programs, includes, classes (with includes), interfaces, function groups/modules, CDS views (DDLS), CDS access controls (DCLS), CDS metadata extensions (DDLX), behavior definitions (BDEF), service definitions (SRVD), DDIC tables (TABL), and DDIC structures (STRU). For classes, use 'include' parameter to export specific includes (testclasses, definitions, implementations, macros).",
+      "inputSchema": {
+        "properties": {
+          "include": {
+            "description": "For CLAS only: include type to export. Values: main (default), testclasses, definitions, implementations, macros. Creates abapGit-compatible files (.clas.testclasses.abap, .clas.locals_def.abap, etc.)",
+            "type": "string"
+          },
+          "object_name": {
+            "description": "Object name",
+            "type": "string"
+          },
+          "object_type": {
+            "description": "Object type: PROG, INCL, CLAS, INTF, FUGR, FUNC, DDLS, DCLS, DDLX, BDEF, SRVD, TABL, STRU",
+            "type": "string"
+          },
+          "output_dir": {
+            "description": "Output directory path (must exist)",
+            "type": "string"
+          },
+          "parent": {
+            "description": "Function group name (required for FUNC type)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_type",
+          "object_name",
+          "output_dir"
+        ],
+        "type": "object"
+      },
+      "name": "ExportToFile"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleSaveToFile-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Find all references to an ABAP object or symbol",
+      "inputSchema": {
+        "properties": {
+          "column": {
+            "description": "Column number for position-based reference search (1-based, optional)",
+            "type": "number"
+          },
+          "line": {
+            "description": "Line number for position-based reference search (1-based, optional)",
+            "type": "number"
+          },
+          "object_url": {
+            "description": "ADT URL of the object (e.g., /sap/bc/adt/oo/classes/ZCL_TEST)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_url"
+        ],
+        "type": "object"
+      },
+      "name": "FindReferences"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleFindReferences-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Check API release state for S/4HANA Clean Core / ABAP Cloud compatibility. Returns whether an object is released for cloud development and key user apps. Use SearchObject first to get the object URI.",
+      "inputSchema": {
+        "properties": {
+          "object_uri": {
+            "description": "ADT URI of the object (e.g., /sap/bc/adt/oo/classes/cl_abap_typedescr). Get this from SearchObject results.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_uri"
+        ],
+        "type": "object"
+      },
+      "name": "GetAPIReleaseState"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetAPIReleaseState-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Read SAP application log (SLG1) headers from BALHDR, optionally decoding BALDAT message clusters and resolving T100 message texts in pure ADT HTTP.",
+      "inputSchema": {
+        "properties": {
+          "extnumber": {
+            "description": "External ID (BALHDR.EXTNUMBER; supports '*' wildcard)",
+            "type": "string"
+          },
+          "from": {
+            "description": "Start date (YYYY-MM-DD or YYYYMMDD)",
+            "type": "string"
+          },
+          "handles": {
+            "description": "Specific BALHDR.LOG_HANDLE values to read (max 40; skips header scan)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "lang": {
+            "description": "Optional SAP or ISO language code for T100 texts (defaults to connection language)",
+            "type": "string"
+          },
+          "log_numbers": {
+            "description": "Specific BALHDR.LOGNUMBER values to read (max 40)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "max_messages_per_log": {
+            "description": "Maximum messages per log when messages=true (default: 50, max 200; prioritizes A/X/E then W then I/S)",
+            "type": "number"
+          },
+          "max_results": {
+            "description": "Maximum log headers to return (default: 50, max 200; capped at 40 when messages=true)",
+            "type": "number"
+          },
+          "messages": {
+            "description": "Decode BALDAT cluster messages and resolve T100 texts (default: false; fails soft to header-only if BALDAT is unavailable)",
+            "type": "boolean"
+          },
+          "object": {
+            "description": "SLG0 log object (BALHDR.OBJECT)",
+            "type": "string"
+          },
+          "program": {
+            "description": "Writing program (BALHDR.ALPROG)",
+            "type": "string"
+          },
+          "subobject": {
+            "description": "SLG0 log subobject (BALHDR.SUBOBJECT)",
+            "type": "string"
+          },
+          "to": {
+            "description": "End date (YYYY-MM-DD or YYYYMMDD)",
+            "type": "string"
+          },
+          "user": {
+            "description": "Username (BALHDR.ALUSER)",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "GetApplicationLog"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleApplicationLog-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "List the breakpoints this session registered. ADT does not report breakpoints belonging to other clients, so this is not a system-wide list.",
+      "inputSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "GetBreakpoints"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetBreakpoints-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Who calls this ABAP object, and what it calls. 'callers' reads the where-used list behind SE84; 'callees' reads the CROSS and WBCROSSGT cross-reference tables, which record references made at activation rather than observed calls. One hop in either direction.",
+      "inputSchema": {
+        "properties": {
+          "direction": {
+            "description": "'callers' (who uses this), 'callees' (what this uses), or 'both'. Default: callers",
+            "type": "string"
+          },
+          "max_results": {
+            "description": "Maximum number of results (default: 200)",
+            "type": "number"
+          },
+          "object_name": {
+            "description": "Object name, e.g. ZCL_ORDER_PROCESSING",
+            "type": "string"
+          },
+          "object_type": {
+            "description": "CLAS, INTF, PROG, FUGR or FUNC — with object_name, instead of object_uri",
+            "type": "string"
+          },
+          "object_uri": {
+            "description": "ADT URI of the object (e.g., /sap/bc/adt/oo/classes/zcl_test). Or give object_type and object_name.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "GetCallGraph"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetCallGraph-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Who references this ABAP object, from the where-used list behind SE84. Reports each caller's package, type and the method the reference sits in. One hop: the list is not recursive. An empty answer and a misspelt name look identical here, so the answer says so.",
+      "inputSchema": {
+        "properties": {
+          "max_results": {
+            "description": "Maximum number of results (default: 200)",
+            "type": "number"
+          },
+          "object_name": {
+            "description": "Object name, e.g. ZCL_ORDER_PROCESSING",
+            "type": "string"
+          },
+          "object_type": {
+            "description": "CLAS, INTF, PROG, FUGR or FUNC — with object_name, instead of object_uri",
+            "type": "string"
+          },
+          "object_uri": {
+            "description": "ADT URI of the object (e.g., /sap/bc/adt/oo/classes/zcl_test). Or give object_type and object_name.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "GetCallersOf"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetCallersOf-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Get detailed results for a specific check run. Returns all messages with line numbers, severity (E=Error, W=Warning, I=Info), and summary counts. Use after SyntaxCheck or other check operations to get comprehensive error details.",
+      "inputSchema": {
+        "properties": {
+          "check_run_id": {
+            "description": "Check run ID (from SyntaxCheck or other check operation)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "check_run_id"
+        ],
+        "type": "object"
+      },
+      "name": "GetCheckRunResults"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetCheckRunResults-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Retrieve source code of a class include (definitions, implementations, macros, testclasses)",
+      "inputSchema": {
+        "properties": {
+          "class_name": {
+            "description": "Name of the ABAP class",
+            "type": "string"
+          },
+          "include_type": {
+            "description": "Include type: main, definitions, implementations, macros, testclasses",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class_name",
+          "include_type"
+        ],
+        "type": "object"
+      },
+      "name": "GetClassInclude"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetClassInclude-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Get class metadata without full source: methods, attributes, interfaces, superclass, abstract/final status.",
+      "inputSchema": {
+        "properties": {
+          "class_name": {
+            "description": "Name of the ABAP class",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class_name"
+        ],
+        "type": "object"
+      },
+      "name": "GetClassInfo"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetClassInfo-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Run ABAP Unit tests with code coverage enabled. Returns line-level statement, branch, and procedure coverage data per source file. Uses the same test runner as RunUnitTests but with coverage capture active.",
+      "inputSchema": {
+        "properties": {
+          "include_dangerous": {
+            "description": "Include tests with risk level 'dangerous' (default: false)",
+            "type": "boolean"
+          },
+          "include_long": {
+            "description": "Include tests with duration 'long' (default: false)",
+            "type": "boolean"
+          },
+          "object_url": {
+            "description": "ADT URL of object to test (e.g., /sap/bc/adt/oo/classes/ZCL_TEST)",
+            "type": "string"
+          },
+          "timeout": {
+            "description": "Seconds this call may take in all (default: the server's --call-timeout; without one, each request to SAP is limited to 60s). When it runs out the call returns a timeout message; the work may still be running on SAP.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "object_url"
+        ],
+        "type": "object"
+      },
+      "name": "GetCodeCoverage"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetCodeCoverage-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Get current MCP connection info: user, URL, client. Useful for debugging and understanding current session context.",
+      "inputSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "GetConnectionInfo"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetConnectionInfo-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Get one runtime error in detail: header, termination point, application component and call stack. A release that serves the dump feed without the detail resource says so in notes rather than failing.",
+      "inputSchema": {
+        "properties": {
+          "dump_id": {
+            "description": "Dump ID from ListDumps, part of one, or \"latest\"",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dump_id"
+        ],
+        "type": "object"
+      },
+      "name": "GetDump"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetDump-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Retrieve ABAP Function Module source code",
+      "inputSchema": {
+        "properties": {
+          "function_group": {
+            "description": "Name of the function group",
+            "type": "string"
+          },
+          "function_name": {
+            "description": "Name of the function module",
+            "type": "string"
+          }
+        },
+        "required": [
+          "function_name",
+          "function_group"
+        ],
+        "type": "object"
+      },
+      "name": "GetFunction"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetFunction-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Retrieve ABAP Function Group source code",
+      "inputSchema": {
+        "properties": {
+          "function_group": {
+            "description": "Name of the function group",
+            "type": "string"
+          }
+        },
+        "required": [
+          "function_group"
+        ],
+        "type": "object"
+      },
+      "name": "GetFunctionGroup"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetFunctionGroup-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Get all inactive objects for the current user - objects that have been modified but not yet activated",
+      "inputSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "GetInactiveObjects"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetInactiveObjects-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Retrieve ABAP Include Source Code",
+      "inputSchema": {
+        "properties": {
+          "include_name": {
+            "description": "Name of the ABAP Include",
+            "type": "string"
+          }
+        },
+        "required": [
+          "include_name"
+        ],
+        "type": "object"
+      },
+      "name": "GetInclude"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetInclude-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Get all messages from an ABAP message class (SE91). Returns message number, text for all messages in the class. Use SearchObject to find message classes first.",
+      "inputSchema": {
+        "properties": {
+          "message_class": {
+            "description": "Name of the message class (e.g., 'ZRAY_00', 'SY')",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_class"
+        ],
+        "type": "object"
+      },
+      "name": "GetMessages"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetMessages-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Get object explorer tree structure. Returns hierarchical view of object components.",
+      "inputSchema": {
+        "properties": {
+          "max_results": {
+            "description": "Maximum number of results (default: 100)",
+            "type": "number"
+          },
+          "object_name": {
+            "description": "Object name (e.g., ZCL_TEST, ZPROGRAM)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_name"
+        ],
+        "type": "object"
+      },
+      "name": "GetObjectStructure"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetObjectStructure-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Retrieve ABAP package details. With inventory=true: every TADIR object (type, name, author, created on), the subpackages (TDEVC) and any abapGit repository registered for the package, in one read-only call.",
+      "inputSchema": {
+        "properties": {
+          "inventory": {
+            "description": "Return the package inventory: TADIR objects with author and created on, subpackages, abapGit repository. Reads TADIR/TDEVC/ZABAPGIT through the data preview; with --block-free-sql only the ADT package contents, and the result names what was skipped.",
+            "type": "boolean"
+          },
+          "package_name": {
+            "description": "Name of the ABAP package",
+            "type": "string"
+          }
+        },
+        "required": [
+          "package_name"
+        ],
+        "type": "object"
+      },
+      "name": "GetPackage"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetPackage-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Retrieve ABAP program source code",
+      "inputSchema": {
+        "properties": {
+          "program_name": {
+            "description": "Name of the ABAP program",
+            "type": "string"
+          }
+        },
+        "required": [
+          "program_name"
+        ],
+        "type": "object"
+      },
+      "name": "GetProgram"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetProgram-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Get source code of a specific version of an ABAP object. Use version_uri from GetRevisions output.",
+      "inputSchema": {
+        "properties": {
+          "version_uri": {
+            "description": "Version URI from GetRevisions result (the 'uri' field of a revision entry)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version_uri"
+        ],
+        "type": "object"
+      },
+      "name": "GetRevisionSource"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetRevisionSource-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "List version history (revisions) of an ABAP object. Returns versions with dates, authors, and transport requests. Use version URIs with GetRevisionSource or CompareVersions.",
+      "inputSchema": {
+        "properties": {
+          "include": {
+            "description": "Class include type for CLAS: main, definitions, implementations, macros, testclasses (default: main)",
+            "type": "string"
+          },
+          "name": {
+            "description": "Object name",
+            "type": "string"
+          },
+          "parent": {
+            "description": "Function group name (required for FUNC type)",
+            "type": "string"
+          },
+          "type": {
+            "description": "Object type: PROG, CLAS, INTF, FUNC, INCL, DDLS, BDEF, SRVD",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "GetRevisions"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetRevisions-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Check if SQL trace (ST05) is currently active.",
+      "inputSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "GetSQLTraceState"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetSQLTraceState-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Unified tool for reading ABAP source code across different object types. Replaces GetProgram, GetClass, GetInterface, GetFunction, GetInclude, GetFunctionGroup, GetClassInclude.",
+      "inputSchema": {
+        "properties": {
+          "if_none_match": {
+            "description": "The sha256 of a source read earlier (from summary=true). If the source still has it, return a one-line \"unchanged: source sha256 ...\" instead of the body; otherwise the normal read. Compares the object's own source only, not the dependency context.",
+            "type": "string"
+          },
+          "include": {
+            "description": "Class include type for CLAS: definitions, implementations, macros, testclasses (optional)",
+            "type": "string"
+          },
+          "include_context": {
+            "description": "Append compressed dependency context showing public API contracts of referenced classes/interfaces/FMs (default: true). Set to false to get raw source only.",
+            "type": "boolean"
+          },
+          "include_hash": {
+            "description": "Return JSON with the raw source, its sourceHash for a guarded later write, and its sha256 for a later if_none_match. Default false preserves the text response.",
+            "type": "boolean"
+          },
+          "max_deps": {
+            "description": "Maximum dependencies to resolve when include_context=true (default: 20)",
+            "type": "number"
+          },
+          "method": {
+            "description": "Method name for CLAS only: returns only the METHOD...ENDMETHOD block for the specified method (optional)",
+            "type": "string"
+          },
+          "name": {
+            "description": "Object name (e.g., program name, class name, function module name)",
+            "type": "string"
+          },
+          "object_type": {
+            "description": "Object type: PROG (program), CLAS (class), INTF (interface), FUNC (function module), FUGR (function group), INCL (include), DDLS (CDS DDL source), DDLX (CDS metadata extension), DCLS (CDS access control), TABL (DDIC table DDL), STRU (DDIC structure DDL), VIEW (DDIC view), BDEF (behavior definition), SRVD (service definition), SRVB (service binding), MSAG (message class)",
+            "type": "string"
+          },
+          "parent": {
+            "description": "Function group name (required only for FUNC type)",
+            "type": "string"
+          },
+          "summary": {
+            "description": "Return JSON metadata instead of the source: objectType, name, uri, lines, bytes, sha256 (hex SHA-256 of the exact source text, not normalised) and sourceHash. Same single read, no body, no dependency context.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "object_type",
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "GetSource"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetSource-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Get SAP system information (system ID, release, kernel, database)",
+      "inputSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "GetSystemInfo"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetSystemInfo-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Retrieve ABAP table structure",
+      "inputSchema": {
+        "properties": {
+          "table_name": {
+            "description": "Name of the ABAP table",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table_name"
+        ],
+        "type": "object"
+      },
+      "name": "GetTable"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetTable-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Retrieve contents of an ABAP table. For simple queries use table_name + max_rows. For filtered queries use sql_query parameter with ABAP SQL syntax (use ASCENDING/DESCENDING, not ASC/DESC).",
+      "inputSchema": {
+        "properties": {
+          "all_rows": {
+            "description": "Set true to retrieve every matching row, ignoring max_rows and the 100-row default. Prefer this over max_rows: 0 for \"all rows\" — MCP clients may not transmit 0 or negative numbers reliably; a boolean has no such ambiguity.",
+            "type": "boolean"
+          },
+          "columns_only": {
+            "description": "Return only column metadata (names, types, lengths) without data rows",
+            "type": "boolean"
+          },
+          "max_rows": {
+            "description": "Maximum number of rows to retrieve (default 100). Ignored if all_rows is true. Use this instead of SQL LIMIT clause",
+            "type": "number"
+          },
+          "offset": {
+            "description": "Skip first N rows (client-side pagination). Use with max_rows for paging through results",
+            "type": "number"
+          },
+          "sql_query": {
+            "description": "Optional ABAP SQL SELECT statement. Uses ABAP syntax: ASCENDING/DESCENDING work, ASC/DESC fail. Example: SELECT * FROM T000 WHERE MANDT = '001' ORDER BY MANDT DESCENDING",
+            "type": "string"
+          },
+          "table_name": {
+            "description": "Name of the ABAP table",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table_name"
+        ],
+        "type": "object"
+      },
+      "name": "GetTableContents"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetTableContents-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Evaluate an ABAP runtime trace: hit list, call tree (statements) or database accesses, sorted by own time and cut to the top entries. A trace cut off at its size limit cannot be evaluated; ListTraces shows its state.",
+      "inputSchema": {
+        "properties": {
+          "raw": {
+            "description": "Return ADT's XML unparsed, capped at 256 KB",
+            "type": "boolean"
+          },
+          "sort_by": {
+            "description": "'net' (own time, default), 'gross', 'calls', or 'none' for SAP's order (the call tree's default)",
+            "type": "string"
+          },
+          "tool_type": {
+            "description": "Analysis type: 'hitlist' (default), 'statements' (call tree; non-aggregated traces only), 'dbAccesses'",
+            "type": "string"
+          },
+          "top": {
+            "description": "Entries to return after sorting (default 50, 0 for all)",
+            "type": "number"
+          },
+          "trace_id": {
+            "description": "Trace ID from ListTraces, its ADT path, or an adt:// link",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id"
+        ],
+        "type": "object"
+      },
+      "name": "GetTrace"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetTrace-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Retrieve ABAP transaction details: description, package, and what it starts (program, screen, parameter, called transaction, OO class/method)",
+      "inputSchema": {
+        "properties": {
+          "transaction_name": {
+            "description": "Name of the ABAP transaction",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transaction_name"
+        ],
+        "type": "object"
+      },
+      "name": "GetTransaction"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetTransaction-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Get detailed transport information including objects and tasks. Requires --enable-transports OR --allow-transportable-edits flag.",
+      "inputSchema": {
+        "properties": {
+          "transport": {
+            "description": "Transport request number (e.g., 'A4HK900094')",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transport"
+        ],
+        "type": "object"
+      },
+      "name": "GetTransport"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetTransport-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Get transport information for an ABAP object (requires --enable-transports flag). Returns available transports and lock status.",
+      "inputSchema": {
+        "properties": {
+          "dev_class": {
+            "description": "Development class/package of the object",
+            "type": "string"
+          },
+          "object_url": {
+            "description": "ADT URL of the object (e.g., /sap/bc/adt/programs/programs/ZTEST)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_url",
+          "dev_class"
+        ],
+        "type": "object"
+      },
+      "name": "GetTransportInfo"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetTransportInfo-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Get the transport requests of a user from the transport organizer (requires --enable-transports): workbench and customizing, modifiable and released, with tasks and objects, grouped by target and CTS project. Reads GET /sap/bc/adt/cts/transportrequests with explicit requestType/requestStatus (the organizer returns only released requests without them), falls back to the saved search configuration and then to E070/E07T.",
+      "inputSchema": {
+        "properties": {
+          "config_uri": {
+            "description": "Search configuration to use with source config, e.g. /sap/bc/adt/cts/transportrequests/searchconfiguration/configurations/\u003cid\u003e; default: the one saved for the user, else the first one (noted in the answer)",
+            "type": "string"
+          },
+          "released_from": {
+            "description": "YYYYMMDD; with released_to bounds the released requests (default: last 14 days)",
+            "type": "string"
+          },
+          "released_to": {
+            "description": "YYYYMMDD; see released_from",
+            "type": "string"
+          },
+          "request_status": {
+            "description": "Letters of D (modifiable), R (released); default DR. Without it the organizer would return released requests only",
+            "type": "string"
+          },
+          "request_type": {
+            "description": "Letters of K (workbench), W (customizing), T (transport of copies); default KWT",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where to read from: auto (default: params, then config, then sql — first source with requests wins), params (organizer tree with explicit parameters), config (organizer tree through the saved search configuration, as Eclipse does; the configuration decides the filters and the user), sql (E070/E07T)",
+            "type": "string"
+          },
+          "targets": {
+            "description": "Group by transport target and CTS project (default true)",
+            "type": "boolean"
+          },
+          "user_name": {
+            "description": "SAP user name (uppercased); default: the connection user. '*' for every user (source sql only)",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "GetUserTransports"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetUserTransports-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Unified tool for searching regex patterns across single or multiple packages with optional recursive subpackage search. Replaces GrepPackage.",
+      "inputSchema": {
+        "properties": {
+          "case_insensitive": {
+            "description": "If true, perform case-insensitive matching (default: false)",
+            "type": "boolean"
+          },
+          "include_subpackages": {
+            "description": "If true, recursively search all subpackages (default: false). Enables namespace-wide searches.",
+            "type": "boolean"
+          },
+          "max_results": {
+            "description": "Maximum number of matching objects to return (0 = unlimited, default: 0)",
+            "type": "number"
+          },
+          "object_types": {
+            "description": "Filter by object types (e.g., [\"CLAS/OC\", \"PROG/P\"]). Empty = search all types.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "packages": {
+            "description": "Array of package names to search (e.g., [\"$TMP\"], [\"Z\"] for namespace search)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pattern": {
+            "description": "Regular expression pattern (Go regexp syntax)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "packages",
+          "pattern"
+        ],
+        "type": "object"
+      },
+      "name": "GrepPackages"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGrepPackages-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Import ABAP object from local file into SAP system. Auto-detects object type from file extension, creates or updates, activates. Supports: programs, includes, classes (with includes), interfaces, function groups/modules, CDS views (DDLS), CDS access controls (DCLS), CDS metadata extensions (DDLX), behavior definitions (BDEF), service definitions (SRVD), DDIC tables (TABL), and DDIC structures (STRU). For class includes (.clas.testclasses.abap, .clas.locals_def.abap, etc.), the parent class must exist.",
+      "inputSchema": {
+        "properties": {
+          "expected_source_hash": {
+            "description": "Optional sourceHash returned by GetSource(include_hash=true). Refuse an existing-object import if SAP source has changed.",
+            "type": "string"
+          },
+          "file_path": {
+            "description": "Absolute path to ABAP source file. Supported extensions: .prog.abap, .incl.abap, .clas.abap, .clas.testclasses.abap, .clas.locals_def.abap, .clas.locals_imp.abap, .intf.abap, .fugr.abap, {group}.fugr.{module}.abap, .func.abap, .ddls.asddls, .dcls.asdcls, .ddlx.asddlxs, .bdef.asbdef, .srvd.srvdsrv, .tabl.astablds, .stru.asstruds",
+            "type": "string"
+          },
+          "package_name": {
+            "description": "Target package name (required for new objects, not needed for class includes)",
+            "type": "string"
+          },
+          "timeout": {
+            "description": "Seconds this call may take in all (default: the server's --call-timeout; without one, each request to SAP is limited to 60s). When it runs out the call returns a timeout message; the work may still be running on SAP.",
+            "type": "number"
+          },
+          "transport": {
+            "description": "Transport request number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_path"
+        ],
+        "type": "object"
+      },
+      "name": "ImportFromFile"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleDeployFromFile-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "List embedded dependency packages (abapGit editions and other optional dependencies) and whether each is available for DeployZip or `vsp install abapgit`.",
+      "inputSchema": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "ListDependencies"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleListDependencies-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "List runtime errors (short dumps) from the SAP system, newest first. Filter by error type, program, user, date range. Grouping, correlation with the application log, similarity and blast radius are reachable through SAP(action=\"analyze\") in hyperfocused mode.",
+      "inputSchema": {
+        "properties": {
+          "error_type": {
+            "description": "Filter by runtime error, e.g. CALL_FUNCTION_NOT_REMOTE or CX_SY_ZERODIVIDE (alias: exception_type)",
+            "type": "string"
+          },
+          "max_results": {
+            "description": "Maximum number of results (default: 100)",
+            "type": "number"
+          },
+          "program": {
+            "description": "Filter by terminated program",
+            "type": "string"
+          },
+          "since": {
+            "description": "Earliest date, YYYY-MM-DD or YYYYMMDD (alias: date_from)",
+            "type": "string"
+          },
+          "until": {
+            "description": "Latest date, YYYY-MM-DD or YYYYMMDD (alias: date_to)",
+            "type": "string"
+          },
+          "user": {
+            "description": "Filter by username",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "ListDumps"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleListDumps-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "List SQL trace files from ST05.",
+      "inputSchema": {
+        "properties": {
+          "max_results": {
+            "description": "Maximum number of results (default: 100)",
+            "type": "number"
+          },
+          "user": {
+            "description": "Filter by username",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "ListSQLTraces"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleListSQLTraces-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "List currently armed ABAP runtime trace (SAT) requests awaiting execution.",
+      "inputSchema": {
+        "properties": {
+          "raw": {
+            "description": "Return ADT's Atom XML unparsed, capped at 256 KB",
+            "type": "boolean"
+          },
+          "user": {
+            "description": "Filter by admin username (supports '*' wildcards)",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "ListTraceRequests"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleListTraceRequests-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "List ABAP runtime traces (profiler results) with their state, aggregation, size and runtime. complete=false marks a trace ADT cannot evaluate, such as one cut off at its size limit.",
+      "inputSchema": {
+        "properties": {
+          "max_results": {
+            "description": "Maximum number of results (default: 100)",
+            "type": "number"
+          },
+          "object_type": {
+            "description": "Filter by object type",
+            "type": "string"
+          },
+          "process_type": {
+            "description": "Filter by process type",
+            "type": "string"
+          },
+          "user": {
+            "description": "Filter by username",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "ListTraces"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleListTraces-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "List transport requests of a user as flat rows: workbench and customizing, modifiable and released by default (request_status D limits it to modifiable). Requires --enable-transports OR --allow-transportable-edits. Reads GET /sap/bc/adt/cts/transportrequests with explicit requestType/requestStatus, falls back to the saved search configuration and then to E070/E07T; the answer names the source used.",
+      "inputSchema": {
+        "properties": {
+          "config_uri": {
+            "description": "Search configuration to use with source config, e.g. /sap/bc/adt/cts/transportrequests/searchconfiguration/configurations/\u003cid\u003e; default: the one saved for the user, else the first one (noted in the answer)",
+            "type": "string"
+          },
+          "released_from": {
+            "description": "YYYYMMDD; with released_to bounds the released requests (default: last 14 days)",
+            "type": "string"
+          },
+          "released_to": {
+            "description": "YYYYMMDD; see released_from",
+            "type": "string"
+          },
+          "request_status": {
+            "description": "Letters of D (modifiable), R (released); default DR. Without it the organizer would return released requests only",
+            "type": "string"
+          },
+          "request_type": {
+            "description": "Letters of K (workbench), W (customizing), T (transport of copies); default KWT",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where to read from: auto (default: params, then config, then sql — first source with requests wins), params (organizer tree with explicit parameters), config (organizer tree through the saved search configuration, as Eclipse does; the configuration decides the filters and the user), sql (E070/E07T)",
+            "type": "string"
+          },
+          "targets": {
+            "description": "Group by transport target and CTS project (default true)",
+            "type": "boolean"
+          },
+          "user": {
+            "description": "Username to list transports for (default: the connection user, '*' for all users — source sql only)",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "ListTransports"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleListTransports-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Publish a service binding to make it available as an OData V4 (UI or Web API) or OData V2 service. Resolves the publish link from the binding metadata with OData V4/V2 fallback.",
+      "inputSchema": {
+        "properties": {
+          "service_name": {
+            "description": "Service binding name (e.g., ZTRAVEL_SB)",
+            "type": "string"
+          },
+          "service_version": {
+            "description": "Service version (default: 0001)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service_name"
+        ],
+        "type": "object"
+      },
+      "name": "PublishServiceBinding"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handlePublishServiceBinding-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Release a transport request. This action is IRREVERSIBLE. Requires --enable-transports flag and not --transport-read-only.",
+      "inputSchema": {
+        "properties": {
+          "ignore_locks": {
+            "description": "Release even with locked objects (default: false)",
+            "type": "boolean"
+          },
+          "skip_atc": {
+            "description": "Skip ATC quality checks (default: false)",
+            "type": "boolean"
+          },
+          "transport": {
+            "description": "Transport request number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transport"
+        ],
+        "type": "object"
+      },
+      "name": "ReleaseTransport"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleReleaseTransport-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Run ATC (ABAP Test Cockpit) code quality check on an object. Returns findings with priority, check title, message, and location. Priority: 1=Error, 2=Warning, 3=Info.",
+      "inputSchema": {
+        "properties": {
+          "max_results": {
+            "description": "Maximum number of findings to return (default: 100)",
+            "type": "number"
+          },
+          "object_url": {
+            "description": "ADT URL of the object (e.g., /sap/bc/adt/oo/classes/ZCL_TEST)",
+            "type": "string"
+          },
+          "timeout": {
+            "description": "Seconds this call may take in all (default: the server's --call-timeout; without one, each request to SAP is limited to 60s). When it runs out the call returns a timeout message; the work may still be running on SAP.",
+            "type": "number"
+          },
+          "variant": {
+            "description": "Check variant name (empty = use system default)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_url"
+        ],
+        "type": "object"
+      },
+      "name": "RunATCCheck"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleRunATCCheck-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Execute a freestyle SQL query against the SAP database. Uses ABAP SQL syntax, not standard SQL; common ANSI spellings are rewritten and noted (t.col to t~col, ASC/DESC to ASCENDING/DESCENDING, a closing period or semicolon dropped). Use max_rows instead of LIMIT. GROUP BY and WHERE work normally.",
+      "inputSchema": {
+        "properties": {
+          "all_rows": {
+            "description": "Set true to retrieve every matching row, ignoring max_rows and the 100-row default. Prefer this over max_rows: 0 for \"all rows\" — MCP clients may not transmit 0 or negative numbers reliably; a boolean has no such ambiguity.",
+            "type": "boolean"
+          },
+          "max_rows": {
+            "description": "Maximum number of rows to retrieve (default 100). Ignored if all_rows is true. Use this instead of SQL LIMIT clause",
+            "type": "number"
+          },
+          "sql_query": {
+            "description": "ABAP SQL query. Example: SELECT carrid, COUNT(*) as cnt FROM sflight GROUP BY carrid ORDER BY cnt DESCENDING. ASC/DESC after a sort column are rewritten to ASCENDING/DESCENDING",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sql_query"
+        ],
+        "type": "object"
+      },
+      "name": "RunQuery"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleRunQuery-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Run ABAP Unit tests for an object. Answers JSON: ok (a test method ran, nothing failed and every test class ran), counts {classes, methods, passed, failed, classFailures, warnings, notRun}, notRunClasses (test classes ABAP Unit listed but did not run, e.g. for their risk level), and classes (each with name, parentName, alerts filed on the class, and testMethods with name and alerts: kind, severity, title, details). only_failures lists just the failed methods and classes with alerts, without URIs or stacks.",
+      "inputSchema": {
+        "properties": {
+          "include_dangerous": {
+            "description": "Include dangerous risk level tests (default: false)",
+            "type": "boolean"
+          },
+          "include_long": {
+            "description": "Include long duration tests (default: false)",
+            "type": "boolean"
+          },
+          "object_url": {
+            "description": "ADT URL of the object (e.g., /sap/bc/adt/oo/classes/ZCL_TEST)",
+            "type": "string"
+          },
+          "only_failures": {
+            "description": "List only failed test methods (and classes with alerts of their own), plus the counts for the whole run (default: false)",
+            "type": "boolean"
+          },
+          "timeout": {
+            "description": "Seconds this call may take in all (default: the server's --call-timeout; without one, each request to SAP is limited to 60s). When it runs out the call returns a timeout message; the work may still be running on SAP.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "object_url"
+        ],
+        "type": "object"
+      },
+      "name": "RunUnitTests"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleRunUnitTests-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Search for ABAP objects using quick search",
+      "inputSchema": {
+        "properties": {
+          "exact": {
+            "description": "Only objects whose name equals query, ignoring case (no wildcards). Combines with objectType and maxResults. The name is searched without a wildcard. If the search returns its full window of 1000 matches, the answer says so (inconclusive without an equal name, an incomplete note next to the results with one) — pass objectType to narrow.",
+            "type": "boolean"
+          },
+          "maxResults": {
+            "description": "Maximum number of results to return (default 100)",
+            "type": "number"
+          },
+          "objectType": {
+            "description": "Only objects of this type (CLAS, PROG, INTF, FUGR, ...)",
+            "type": "string"
+          },
+          "query": {
+            "description": "Search query string (use * wildcard for partial match)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "SearchObject"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleSearchObject-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Set an external breakpoint through SAP's ADT resources. Kinds: 'line' (an object and a line), 'statement' (an ABAP keyword), 'exception' (an exception class). The line is the line in the source as vsp shows it. Needs no ZADT_VSP and no other ABAP on the system.",
+      "inputSchema": {
+        "properties": {
+          "condition": {
+            "description": "Optional ABAP condition; the breakpoint only stops when it is true (e.g., 'lv_count \u003e 10')",
+            "type": "string"
+          },
+          "exception": {
+            "description": "Exception class for exception breakpoints (e.g., 'CX_SY_ZERODIVIDE', 'CX_SY_OPEN_SQL_DB')",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Breakpoint type: 'line' (default), 'statement', or 'exception'",
+            "type": "string"
+          },
+          "line": {
+            "description": "Line number, counted in the object's own source as vsp reads it",
+            "type": "number"
+          },
+          "program": {
+            "description": "Object the breakpoint sits in — a program, class or function module name, or an ADT source URI",
+            "type": "string"
+          },
+          "statement": {
+            "description": "ABAP statement for statement breakpoints (e.g., 'CALL FUNCTION', 'SELECT', 'LOOP', 'CALL METHOD')",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "SetBreakpoint"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleSetBreakpoint-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Check ABAP source code for syntax errors",
+      "inputSchema": {
+        "properties": {
+          "content": {
+            "description": "ABAP source code to check",
+            "type": "string"
+          },
+          "object_url": {
+            "description": "ADT URL of the object (e.g., /sap/bc/adt/programs/programs/ZTEST)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_url",
+          "content"
+        ],
+        "type": "object"
+      },
+      "name": "SyntaxCheck"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleSyntaxCheck-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Create a new UI5/Fiori BSP application.",
+      "inputSchema": {
+        "properties": {
+          "app_name": {
+            "description": "Name for the new UI5 application",
+            "type": "string"
+          },
+          "description": {
+            "description": "Description of the application",
+            "type": "string"
+          },
+          "package": {
+            "description": "Package name (e.g., '$TMP' for local, 'ZFIORI' for transportable)",
+            "type": "string"
+          },
+          "transport": {
+            "description": "Transport request number (optional for local packages)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app_name",
+          "package"
+        ],
+        "type": "object"
+      },
+      "name": "UI5CreateApp"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleUI5CreateApp-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Delete a UI5/Fiori BSP application.",
+      "inputSchema": {
+        "properties": {
+          "app_name": {
+            "description": "Name of the UI5 application to delete",
+            "type": "string"
+          },
+          "transport": {
+            "description": "Transport request number (optional for local packages)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app_name"
+        ],
+        "type": "object"
+      },
+      "name": "UI5DeleteApp"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleUI5DeleteApp-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Delete a file from a UI5/Fiori BSP application.",
+      "inputSchema": {
+        "properties": {
+          "app_name": {
+            "description": "Name of the UI5 application",
+            "type": "string"
+          },
+          "file_path": {
+            "description": "Path to the file to delete (e.g., '/webapp/test.js')",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app_name",
+          "file_path"
+        ],
+        "type": "object"
+      },
+      "name": "UI5DeleteFile"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleUI5DeleteFile-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Get details of a UI5/Fiori BSP application including file structure.",
+      "inputSchema": {
+        "properties": {
+          "app_name": {
+            "description": "Name of the UI5 application",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app_name"
+        ],
+        "type": "object"
+      },
+      "name": "UI5GetApp"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleUI5GetApp-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Get content of a specific file within a UI5/Fiori BSP application.",
+      "inputSchema": {
+        "properties": {
+          "app_name": {
+            "description": "Name of the UI5 application",
+            "type": "string"
+          },
+          "file_path": {
+            "description": "Path to the file within the app (e.g., '/webapp/manifest.json')",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app_name",
+          "file_path"
+        ],
+        "type": "object"
+      },
+      "name": "UI5GetFileContent"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleUI5GetFileContent-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "List UI5/Fiori BSP applications. Use query parameter for filtering with wildcards (*).",
+      "inputSchema": {
+        "properties": {
+          "max_results": {
+            "description": "Maximum number of results (default: 100)",
+            "type": "number"
+          },
+          "query": {
+            "description": "Search query (supports * wildcard, e.g., 'Z*' for custom apps)",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "UI5ListApps"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleUI5ListApps-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Upload a file to a UI5/Fiori BSP application.",
+      "inputSchema": {
+        "properties": {
+          "app_name": {
+            "description": "Name of the UI5 application",
+            "type": "string"
+          },
+          "content": {
+            "description": "File content to upload",
+            "type": "string"
+          },
+          "content_type": {
+            "description": "Content type (e.g., 'application/javascript', 'application/json')",
+            "type": "string"
+          },
+          "file_path": {
+            "description": "Path for the file within the app (e.g., '/webapp/Component.js')",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app_name",
+          "file_path",
+          "content"
+        ],
+        "type": "object"
+      },
+      "name": "UI5UploadFile"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleUI5UploadFile-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Unpublish an OData V4 (UI or Web API) or OData V2 service binding",
+      "inputSchema": {
+        "properties": {
+          "service_name": {
+            "description": "Service binding name (e.g., ZTRAVEL_SB)",
+            "type": "string"
+          },
+          "service_version": {
+            "description": "Service version (default: 0001)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service_name"
+        ],
+        "type": "object"
+      },
+      "name": "UnpublishServiceBinding"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleUnpublishServiceBinding-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Update source code of a class include (requires lock on parent class)",
+      "inputSchema": {
+        "properties": {
+          "class_name": {
+            "description": "Name of the ABAP class",
+            "type": "string"
+          },
+          "include_type": {
+            "description": "Include type: main, definitions, implementations, macros, testclasses",
+            "type": "string"
+          },
+          "lock_handle": {
+            "description": "Optional lock handle. Omit it and this call takes and releases its own lock on the parent class (#169).",
+            "type": "string"
+          },
+          "source": {
+            "description": "ABAP source code to write",
+            "type": "string"
+          },
+          "transport": {
+            "description": "Transport request number (optional for local packages)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class_name",
+          "include_type",
+          "source"
+        ],
+        "type": "object"
+      },
+      "name": "UpdateClassInclude"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleUpdateClassInclude-fm"
+  },
+  {
+    "tool": {
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "description": "Write source code or DDL to an ABAP object (programs, classes, interfaces, DDLS, DCLS, DDLX, BDEF, SRVD, TABL, STRU; takes its own lock when lock_handle is omitted)",
+      "inputSchema": {
+        "properties": {
+          "lock_handle": {
+            "description": "Optional lock handle. Omit it and this call takes and releases its own lock (#169).",
+            "type": "string"
+          },
+          "object_url": {
+            "description": "ADT URL of the object (e.g., /sap/bc/adt/programs/programs/ZTEST, /sap/bc/adt/acm/dcl/sources/zc_demo, /sap/bc/adt/ddic/ddlx/sources/zc_demo, /sap/bc/adt/ddic/tables/zdemo_t, /sap/bc/adt/ddic/structures/zdemo_s)",
+            "type": "string"
+          },
+          "source": {
+            "description": "ABAP source code to write",
+            "type": "string"
+          },
+          "transport": {
+            "description": "Transport request number (optional for local packages)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_url",
+          "source"
+        ],
+        "type": "object"
+      },
+      "name": "UpdateSource"
+    },
+    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleUpdateSource-fm"
+  }
+]

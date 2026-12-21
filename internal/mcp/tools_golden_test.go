@@ -24,6 +24,7 @@ var toolsGoldenCases = []struct {
 	{"focused.json", Config{Mode: "focused"}},
 	{"expert.json", Config{Mode: "expert"}},
 	{"hyperfocused.json", Config{Mode: "hyperfocused"}},
+	{"zee.json", Config{Mode: "zee"}},
 	{"focused_disabled_5THD.json", Config{Mode: "focused", DisabledGroups: "5THD"}},
 	{"expert_disabled_5THD.json", Config{Mode: "expert", DisabledGroups: "5THD"}},
 }

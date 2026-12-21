@@ -7,7 +7,7 @@ import (
 )
 
 // registerSystemTools registers system information and always-on tools.
-func (s *Server) registerSystemTools(shouldRegister func(string) bool) {
+func (s *Server) registerSystemTools(mode string, shouldRegister func(string) bool) {
 	if shouldRegister("GetSystemInfo") {
 		s.mcpServer.AddTool(mcp.NewTool("GetSystemInfo",
 			mcp.WithDescription("Get SAP system information (system ID, release, kernel, database)"),
@@ -21,26 +21,32 @@ func (s *Server) registerSystemTools(shouldRegister func(string) bool) {
 	}
 
 	// GetConnectionInfo - Self-inspection tool
-	// Always registered - useful for debugging and introspection
-	s.mcpServer.AddTool(mcp.NewTool("GetConnectionInfo",
-		mcp.WithDescription("Get current MCP connection info: user, URL, client. Useful for debugging and understanding current session context."),
-	), s.handleGetConnectionInfo)
+	// Always registered in focused/expert; allowlist-gated in --mode zee.
+	if mode != "zee" || shouldRegister("GetConnectionInfo") {
+		s.mcpServer.AddTool(mcp.NewTool("GetConnectionInfo",
+			mcp.WithDescription("Get current MCP connection info: user, URL, client. Useful for debugging and understanding current session context."),
+		), s.handleGetConnectionInfo)
+	}
 
 	// GetFeatures - Feature Detection (Safety Network)
-	// Always registered - provides visibility into what's available
-	s.mcpServer.AddTool(mcp.NewTool("GetFeatures",
-		mcp.WithDescription("Probe SAP system for available features. Returns status of optional capabilities like abapGit, RAP/OData, AMDP debugging, UI5/BSP, and CTS transports. Use this to understand what features are available before attempting to use them."),
-	), s.handleGetFeatures)
+	// Always registered in focused/expert; allowlist-gated in --mode zee.
+	if mode != "zee" || shouldRegister("GetFeatures") {
+		s.mcpServer.AddTool(mcp.NewTool("GetFeatures",
+			mcp.WithDescription("Probe SAP system for available features. Returns status of optional capabilities like abapGit, RAP/OData, AMDP debugging, UI5/BSP, and CTS transports. Use this to understand what features are available before attempting to use them."),
+		), s.handleGetFeatures)
+	}
 
 	// GetAbapHelp - ABAP Keyword Documentation
-	// Always registered - provides URL and search query, optionally real docs via ZADT_VSP
-	s.mcpServer.AddTool(mcp.NewTool("GetAbapHelp",
-		mcp.WithDescription("Get ABAP keyword documentation. Returns URL to SAP Help Portal and search query. If ZADT_VSP is installed, also returns real documentation from SAP system."),
-		mcp.WithString("keyword",
-			mcp.Required(),
-			mcp.Description("ABAP keyword (e.g., SELECT, LOOP, DATA, METHOD, READ TABLE)"),
-		),
-	), s.handleGetAbapHelp)
+	// Always registered in focused/expert; excluded in --mode zee (uses ZADT_VSP).
+	if mode != "zee" || shouldRegister("GetAbapHelp") {
+		s.mcpServer.AddTool(mcp.NewTool("GetAbapHelp",
+			mcp.WithDescription("Get ABAP keyword documentation. Returns URL to SAP Help Portal and search query. If ZADT_VSP is installed, also returns real documentation from SAP system."),
+			mcp.WithString("keyword",
+				mcp.Required(),
+				mcp.Description("ABAP keyword (e.g., SELECT, LOOP, DATA, METHOD, READ TABLE)"),
+			),
+		), s.handleGetAbapHelp)
+	}
 }
 
 // registerDiagnosticsTools registers runtime error, profiler, and SQL trace tools.

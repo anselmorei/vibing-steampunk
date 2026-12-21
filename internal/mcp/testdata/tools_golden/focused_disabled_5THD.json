@@ -651,31 +651,6 @@
         "idempotentHint": false,
         "openWorldHint": true
       },
-      "description": "Delete a breakpoint by ID, or pass 'all' to remove every breakpoint this session registered.",
-      "inputSchema": {
-        "properties": {
-          "breakpoint_id": {
-            "description": "ID of the breakpoint to delete, from SetBreakpoint or GetBreakpoints — or 'all'",
-            "type": "string"
-          }
-        },
-        "required": [
-          "breakpoint_id"
-        ],
-        "type": "object"
-      },
-      "name": "DeleteBreakpoint"
-    },
-    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleDeleteBreakpoint-fm"
-  },
-  {
-    "tool": {
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "openWorldHint": true
-      },
       "description": "Delete a recorded ABAP runtime trace (SAT) file by ID.",
       "inputSchema": {
         "properties": {
@@ -1166,24 +1141,6 @@
         "idempotentHint": false,
         "openWorldHint": true
       },
-      "description": "List the breakpoints this session registered. ADT does not report breakpoints belonging to other clients, so this is not a system-wide list.",
-      "inputSchema": {
-        "properties": {},
-        "required": [],
-        "type": "object"
-      },
-      "name": "GetBreakpoints"
-    },
-    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetBreakpoints-fm"
-  },
-  {
-    "tool": {
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "openWorldHint": true
-      },
       "description": "Retrieve CDS view FORWARD dependencies (tables/views this CDS reads FROM). Returns tree of base objects. Does NOT return reverse dependencies (where-used). Use with GetSource(DDLS) to read CDS source code.",
       "inputSchema": {
         "properties": {
@@ -1421,43 +1378,6 @@
       "name": "GetClassInfo"
     },
     "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetClassInfo-fm"
-  },
-  {
-    "tool": {
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "openWorldHint": true
-      },
-      "description": "Run ABAP Unit tests with code coverage enabled. Returns line-level statement, branch, and procedure coverage data per source file. Uses the same test runner as RunUnitTests but with coverage capture active.",
-      "inputSchema": {
-        "properties": {
-          "include_dangerous": {
-            "description": "Include tests with risk level 'dangerous' (default: false)",
-            "type": "boolean"
-          },
-          "include_long": {
-            "description": "Include tests with duration 'long' (default: false)",
-            "type": "boolean"
-          },
-          "object_url": {
-            "description": "ADT URL of object to test (e.g., /sap/bc/adt/oo/classes/ZCL_TEST)",
-            "type": "string"
-          },
-          "timeout": {
-            "description": "Seconds this call may take in all (default: the server's --call-timeout; without one, each request to SAP is limited to 60s). When it runs out the call returns a timeout message; the work may still be running on SAP.",
-            "type": "number"
-          }
-        },
-        "required": [
-          "object_url"
-        ],
-        "type": "object"
-      },
-      "name": "GetCodeCoverage"
-    },
-    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleGetCodeCoverage-fm"
   },
   {
     "tool": {
@@ -2821,49 +2741,6 @@
       "name": "SearchObject"
     },
     "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleSearchObject-fm"
-  },
-  {
-    "tool": {
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "openWorldHint": true
-      },
-      "description": "Set an external breakpoint through SAP's ADT resources. Kinds: 'line' (an object and a line), 'statement' (an ABAP keyword), 'exception' (an exception class). The line is the line in the source as vsp shows it. Needs no ZADT_VSP and no other ABAP on the system.",
-      "inputSchema": {
-        "properties": {
-          "condition": {
-            "description": "Optional ABAP condition; the breakpoint only stops when it is true (e.g., 'lv_count \u003e 10')",
-            "type": "string"
-          },
-          "exception": {
-            "description": "Exception class for exception breakpoints (e.g., 'CX_SY_ZERODIVIDE', 'CX_SY_OPEN_SQL_DB')",
-            "type": "string"
-          },
-          "kind": {
-            "description": "Breakpoint type: 'line' (default), 'statement', or 'exception'",
-            "type": "string"
-          },
-          "line": {
-            "description": "Line number, counted in the object's own source as vsp reads it",
-            "type": "number"
-          },
-          "program": {
-            "description": "Object the breakpoint sits in — a program, class or function module name, or an ADT source URI",
-            "type": "string"
-          },
-          "statement": {
-            "description": "ABAP statement for statement breakpoints (e.g., 'CALL FUNCTION', 'SELECT', 'LOOP', 'CALL METHOD')",
-            "type": "string"
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "name": "SetBreakpoint"
-    },
-    "handler": "github.com/oisee/vibing-steampunk/internal/mcp.(*Server).handleSetBreakpoint-fm"
   },
   {
     "tool": {
