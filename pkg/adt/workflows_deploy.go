@@ -145,6 +145,12 @@ func (c *Client) createFromFileWithOptions(ctx context.Context, filePath, packag
 		return nil, err
 	}
 
+	// For transparent/draft tables, ensure default technical settings exist
+	// before acquiring the stateful lock.
+	if info.ObjectType == ObjectTypeTable {
+		c.ensureTableDBSettings(ctx, info.ObjectName, description, packageName, transport, source)
+	}
+
 	// CreateObject accepted packageName against the whitelist and SAP put the
 	// object there, so UpdateSource below need not resolve the same package
 	// again — which it would do from inside the lock, ending the session the
@@ -685,6 +691,7 @@ func (c *Client) buildObjectURL(objType CreatableObjectType, name string) (strin
 
 // buildObjectURLWithParent constructs the ADT URL for an object type with optional parent
 func (c *Client) buildObjectURLWithParent(objType CreatableObjectType, name, parentName string) (string, error) {
+	objType = NormalizeCreatableObjectType(objType)
 	// RAP sources keep the lowercase name GetObjectURL gives them, namespace
 	// or not; only the classic types are addressed in uppercase when the name
 	// carries a /NAMESPACE/.
@@ -718,13 +725,21 @@ func (c *Client) buildObjectURLWithParent(objType CreatableObjectType, name, par
 		return fmt.Sprintf("/sap/bc/adt/functions/groups/%s/fmodules/%s", encodedParent, encodedName), nil
 	case ObjectTypeInclude:
 		return fmt.Sprintf("/sap/bc/adt/programs/includes/%s", encodedName), nil
-	// RAP object types
+	// RAP / CDS / DDIC DDL object types
+	case ObjectTypeDCLS:
+		return fmt.Sprintf("/sap/bc/adt/acm/dcl/sources/%s", rapName), nil
+	case ObjectTypeDDLX:
+		return fmt.Sprintf("/sap/bc/adt/ddic/ddlx/sources/%s", rapName), nil
 	case ObjectTypeDDLS:
 		return fmt.Sprintf("/sap/bc/adt/ddic/ddl/sources/%s", rapName), nil
 	case ObjectTypeBDEF:
 		return fmt.Sprintf("/sap/bc/adt/bo/behaviordefinitions/%s", rapName), nil
 	case ObjectTypeSRVD:
 		return fmt.Sprintf("/sap/bc/adt/ddic/srvd/sources/%s", rapName), nil
+	case ObjectTypeTable:
+		return fmt.Sprintf("/sap/bc/adt/ddic/tables/%s", rapName), nil
+	case ObjectTypeStructure:
+		return fmt.Sprintf("/sap/bc/adt/ddic/structures/%s", rapName), nil
 	default:
 		return "", fmt.Errorf("unsupported object type for URL building: %s", objType)
 	}

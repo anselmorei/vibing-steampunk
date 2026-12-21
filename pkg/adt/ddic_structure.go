@@ -22,8 +22,9 @@ type StructureOptions struct {
 	Transport   string
 	// Source is the complete DDL: "define structure <name> { ... }" for a
 	// structure, "extend type <base> with <name> { ... }" for an append.
-	Source         string
-	MasterLanguage string // ISO code; the session language when empty
+	Source              string
+	MasterLanguage      string // ISO code; the session language when empty
+	AbapLanguageVersion string // Optional ABAP language version (e.g. "5"); omitted when empty
 }
 
 // StructureResult is what CreateStructure did.
@@ -154,9 +155,9 @@ func (c *Client) CreateStructure(ctx context.Context, opts StructureOptions) (*S
 		langAttr = fmt.Sprintf(` adtcore:masterLanguage="%s"`, escapeXML(lang))
 	}
 	body := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
-<blue:blueSource xmlns:blue="http://www.sap.com/wbobj/blue" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:name="%s" adtcore:type="TABL/DS" adtcore:description="%s"%s>
+<blue:blueSource xmlns:blue="http://www.sap.com/wbobj/blue" xmlns:adtcore="http://www.sap.com/adt/core" adtcore:name="%s" adtcore:type="TABL/DS" adtcore:description="%s"%s%s>
   <adtcore:packageRef adtcore:name="%s"/>
-</blue:blueSource>`, escapeXML(opts.Name), escapeXML(opts.Description), langAttr, escapeXML(opts.Package))
+</blue:blueSource>`, escapeXML(opts.Name), escapeXML(opts.Description), langAttr, abapLanguageVersionAttr(opts.AbapLanguageVersion), escapeXML(opts.Package))
 
 	params := url.Values{}
 	if opts.Transport != "" {
@@ -168,7 +169,16 @@ func (c *Client) CreateStructure(ctx context.Context, opts StructureOptions) (*S
 		Body:        []byte(body),
 		ContentType: "application/vnd.sap.adt.structures.v2+xml",
 		Accept:      "application/vnd.sap.adt.structures.v2+xml",
-	}); err != nil {
+	}); isUnsupportedMediaType(err) {
+		_, err = c.transport.Request(ctx, "/sap/bc/adt/ddic/structures", &RequestOptions{
+			Method:      http.MethodPost,
+			Query:       params,
+			Body:        []byte(body),
+			ContentType: "application/vnd.sap.adt.structures.v1+xml",
+			Accept:      "application/vnd.sap.adt.structures.v1+xml",
+		})
+	}
+	if err != nil {
 		return nil, fmt.Errorf("creating structure %s: %w", opts.Name, err)
 	}
 

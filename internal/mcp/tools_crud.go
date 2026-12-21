@@ -41,10 +41,10 @@ func (s *Server) registerCRUDTools(shouldRegister func(string) bool) {
 
 	if shouldRegister("UpdateSource") {
 		s.mcpServer.AddTool(mcp.NewTool("UpdateSource",
-			mcp.WithDescription("Write source code to an ABAP object (requires lock)"),
+			mcp.WithDescription("Write source code or DDL to an ABAP object (programs, classes, interfaces, DDLS, DCLS, DDLX, BDEF, SRVD, TABL, STRU; takes its own lock when lock_handle is omitted)"),
 			mcp.WithString("object_url",
 				mcp.Required(),
-				mcp.Description("ADT URL of the object (e.g., /sap/bc/adt/programs/programs/ZTEST)"),
+				mcp.Description("ADT URL of the object (e.g., /sap/bc/adt/programs/programs/ZTEST, /sap/bc/adt/acm/dcl/sources/zc_demo, /sap/bc/adt/ddic/ddlx/sources/zc_demo, /sap/bc/adt/ddic/tables/zdemo_t, /sap/bc/adt/ddic/structures/zdemo_s)"),
 			),
 			mcp.WithString("source",
 				mcp.Required(),
@@ -61,10 +61,10 @@ func (s *Server) registerCRUDTools(shouldRegister func(string) bool) {
 
 	if shouldRegister("CreateObject") {
 		s.mcpServer.AddTool(mcp.NewTool("CreateObject",
-			mcp.WithDescription("Create a new ABAP object. Supports: PROG/P (program), CLAS/OC (class), INTF/OI (interface), PROG/I (include), FUGR/F (function group), FUGR/FF (function module), DEVC/K (package), DDLS/DF (CDS view), BDEF/BDO (behavior definition), SRVD/SRV (service definition), SRVB/SVB (service binding), MSAG/N (message class)"),
+			mcp.WithDescription("Create a new ABAP object. Supports: PROG/P (program), CLAS/OC (class), INTF/OI (interface), PROG/I (include), FUGR/F (function group), FUGR/FF (function module), DEVC/K (package), DDLS/DF (CDS view), DCLS/DL or DCLS (CDS access control), DDLX/EX or DDLX (CDS metadata extension), TABL/DT or TABL (DDIC table), TABL/DS or STRU (DDIC structure), BDEF/BDO (behavior definition), SRVD/SRV (service definition), SRVB/SVB (service binding), MSAG/N (message class)"),
 			mcp.WithString("object_type",
 				mcp.Required(),
-				mcp.Description("Object type: PROG/P, CLAS/OC, INTF/OI, PROG/I, FUGR/F, FUGR/FF, DEVC/K, DDLS/DF, BDEF/BDO, SRVD/SRV, SRVB/SVB, MSAG/N"),
+				mcp.Description("Object type: PROG/P, CLAS/OC, INTF/OI, PROG/I, FUGR/F, FUGR/FF, DEVC/K, DDLS/DF, DCLS/DL (or DCLS), DDLX/EX (or DDLX), TABL/DT (or TABL), TABL/DS (or STRU), BDEF/BDO, SRVD/SRV, SRVB/SVB, MSAG/N"),
 			),
 			mcp.WithString("name",
 				mcp.Required(),
@@ -102,11 +102,17 @@ func (s *Server) registerCRUDTools(shouldRegister func(string) bool) {
 			mcp.WithString("service_definition",
 				mcp.Description("For SRVB: the service definition name to bind"),
 			),
+			mcp.WithString("binding_type",
+				mcp.Description("For SRVB: binding protocol type (default: 'ODATA')"),
+			),
 			mcp.WithString("binding_version",
 				mcp.Description("For SRVB: OData version 'V2' or 'V4'. Defaults to 'V2' - pass 'V4' explicitly for Fiori Elements V4 apps, otherwise a V2 binding is created silently."),
 			),
 			mcp.WithString("binding_category",
 				mcp.Description("For SRVB: '0' = UI (User Interface), '1' = A2X (Web API). Default: '0' (UI). Values follow SAP domain SRVB_BND_CATEGORY."),
+			),
+			mcp.WithString("abap_language_version",
+				mcp.Description("Optional ABAP language version (e.g., '5' for ABAP for Cloud Development, '2' for Key User). Omit to inherit from package TDEVC."),
 			),
 		), s.handleCreateObject)
 	}
@@ -131,12 +137,15 @@ func (s *Server) registerCRUDTools(shouldRegister func(string) bool) {
 			mcp.WithString("software_component",
 				mcp.Description("Software component name (required for transportable packages, e.g., 'HOME', 'ZLOCAL'). Use GetInstalledComponents to list available components."),
 			),
+			mcp.WithString("abap_language_version",
+				mcp.Description("Optional ABAP language version (e.g., '5' for ABAP for Cloud Development, '2' for Key User). Omit to inherit default."),
+			),
 		), s.handleCreatePackage)
 	}
 
 	if shouldRegister("CreateTable") {
 		s.mcpServer.AddTool(mcp.NewTool("CreateTable",
-			mcp.WithDescription("Create a DDIC transparent table from a simple JSON definition. Handles full workflow: create → set source → activate. Supports common ABAP types: CHAR, NUMC, INT4, DEC, STRING, TIMESTAMPL, UUID, etc."),
+			mcp.WithDescription("Create a DDIC transparent or RAP draft table from either a JSON field definition ('fields') or raw ADT DDL source ('ddl_source'). Handles full workflow: create → dbsettings → set source → activate. Supports common ABAP types: CHAR, NUMC, INT4, DEC, STRING, TIMESTAMPL, UUID, etc., as well as raw RAP draft DDL with '%admin : include sych_bdl_draft_admin_inc;'."),
 			mcp.WithString("name",
 				mcp.Required(),
 				mcp.Description("Table name (uppercase, max 30 chars, must start with Z/Y)"),
@@ -149,8 +158,10 @@ func (s *Server) registerCRUDTools(shouldRegister func(string) bool) {
 				mcp.Description("Target package (default: $TMP)"),
 			),
 			mcp.WithString("fields",
-				mcp.Required(),
-				mcp.Description("JSON array of fields: [{\"name\":\"ID\",\"type\":\"CHAR32\",\"key\":true},{\"name\":\"VALUE\",\"type\":\"STRING\",\"notNull\":true}]. Attributes: name, type, length, decimals, description, key, notNull; any other attribute is refused. Attribute names are case-insensitive. Types: CHAR/CHARnn, NUMC/NUMCnn, INT4, DEC, STRING, TIMESTAMPL, UUID, DATS, TIMS, MANDT/CLIENT/CLNT/abap.clnt (client types), or data element name. Client field: a first key field of client type (MANDT, CLIENT, CLNT or abap.clnt) is the client field; without one, a 'key client : abap.clnt' field is put in front (see client_dependent). Non-key client-typed data columns (e.g. SRC_CLIENT) are allowed; a client-typed key field after the first is refused."),
+				mcp.Description("JSON array of fields (alternative to ddl_source): [{\"name\":\"ID\",\"type\":\"CHAR32\",\"key\":true},{\"name\":\"VALUE\",\"type\":\"STRING\",\"notNull\":true}]. Attributes: name, type, length, decimals, description, key, notNull; any other attribute is refused. Attribute names are case-insensitive. Types: CHAR/CHARnn, NUMC/NUMCnn, INT4, DEC, STRING, TIMESTAMPL, UUID, DATS, TIMS, MANDT/CLIENT/CLNT/abap.clnt (client types), or data element name. Client field: a first key field of client type (MANDT, CLIENT, CLNT or abap.clnt) is the client field; without one, a 'key client : abap.clnt' field is put in front (see client_dependent). Non-key client-typed data columns (e.g. SRC_CLIENT) are allowed; a client-typed key field after the first is refused."),
+			),
+			mcp.WithString("ddl_source",
+				mcp.Description("Raw ADT DDL source (alternative to fields), e.g. '@EndUserText.label : ... define table z... { ... }', including RAP draft tables with '%admin : include sych_bdl_draft_admin_inc;'."),
 			),
 			mcp.WithBoolean("client_dependent",
 				mcp.Description("Left out: add a key field CLIENT (abap.clnt) in front, unless the first key field has client type MANDT/CLIENT/CLNT/abap.clnt. A first key field NAMED MANDT or CLIENT typed with another data element (e.g. SYMANDT, ZMANDT) is refused unless this is true, which uses that field as the client field as is (false is refused: SAP may see a client field there). Named MANDT/CLIENT with a built-in type (CHAR3, INT4) is refused unless this is false, since SAP would make the table client-independent. true: client-dependent, same rules. false: client-independent table, no client field is added."),
@@ -160,6 +171,9 @@ func (s *Server) registerCRUDTools(shouldRegister func(string) bool) {
 			),
 			mcp.WithString("delivery_class",
 				mcp.Description("Delivery class: A=Application (default), C=Customizing, L=Temporary"),
+			),
+			mcp.WithString("abap_language_version",
+				mcp.Description("Optional ABAP language version (e.g., '5' for ABAP for Cloud Development, '2' for Key User). Omit to inherit from package TDEVC."),
 			),
 		), s.handleCreateTable)
 	}

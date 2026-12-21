@@ -64,7 +64,7 @@ func (s *Server) registerClassIncludeTools(shouldRegister func(string) bool) {
 
 	if shouldRegister("PublishServiceBinding") {
 		s.mcpServer.AddTool(mcp.NewTool("PublishServiceBinding",
-			mcp.WithDescription("Publish a service binding to make it available as OData service"),
+			mcp.WithDescription("Publish a service binding to make it available as an OData V4 (UI or Web API) or OData V2 service. Resolves the publish link from the binding metadata with OData V4/V2 fallback."),
 			mcp.WithString("service_name",
 				mcp.Required(),
 				mcp.Description("Service binding name (e.g., ZTRAVEL_SB)"),
@@ -77,7 +77,7 @@ func (s *Server) registerClassIncludeTools(shouldRegister func(string) bool) {
 
 	if shouldRegister("UnpublishServiceBinding") {
 		s.mcpServer.AddTool(mcp.NewTool("UnpublishServiceBinding",
-			mcp.WithDescription("Unpublish a service binding"),
+			mcp.WithDescription("Unpublish an OData V4 (UI or Web API) or OData V2 service binding"),
 			mcp.WithString("service_name",
 				mcp.Required(),
 				mcp.Description("Service binding name (e.g., ZTRAVEL_SB)"),
@@ -93,7 +93,7 @@ func (s *Server) registerClassIncludeTools(shouldRegister func(string) bool) {
 func (s *Server) registerFileTools(shouldRegister func(string) bool) {
 	if shouldRegister("DeployFromFile") {
 		s.mcpServer.AddTool(mcp.NewTool("DeployFromFile",
-			mcp.WithDescription("✅ RECOMMENDED - Smart deploy from file: auto-detects if object exists and creates/updates accordingly. Solves token limit problem for large generated files (ML models, 3948+ lines). Example: DeployFromFile(file_path=\"/path/to/zcl_ml_iris.clas.abap\", package_name=\"$ZAML_IRIS\") deploys any size file. Workflow: Parse → Check existence → Create or Update → Lock → SyntaxCheck → Write → Unlock → Activate. Supports .clas.abap (and its .clas.testclasses/.locals_def/.locals_imp/.macros.abap includes), .prog.abap, .incl.abap, .intf.abap, .fugr.abap, function modules as {group}.fugr.{module}.abap (abapGit) or {group}.fugr.{module}.func.abap, and the RAP suffixes. A typed file deploys to the object in its file name (# for /), never the one in its content; a file whose main statement names another object is refused. A .prog.abap whose sibling .prog.xml says SUBC I is that include. A plain {name}.abap is typed from its first statement only when that statement names {name}; otherwise it is refused (or read as an include when no REPORT/CLASS/INTERFACE/FUNCTION statement opens it). Use this for all file-based deployments."),
+			mcp.WithDescription("✅ RECOMMENDED - Smart deploy from file: auto-detects if object exists and creates/updates accordingly. Solves token limit problem for large generated files (ML models, 3948+ lines). Example: DeployFromFile(file_path=\"/path/to/zcl_ml_iris.clas.abap\", package_name=\"$ZAML_IRIS\") deploys any size file. Workflow: Parse → Check existence → Create or Update → Lock → SyntaxCheck → Write → Unlock → Activate. Supports .clas.abap (and its .clas.testclasses/.locals_def/.locals_imp/.macros.abap includes), .prog.abap, .incl.abap, .intf.abap, .fugr.abap, function modules as {group}.fugr.{module}.abap (abapGit) or {group}.fugr.{module}.func.abap, RAP/CDS suffixes (.ddls.asddls, .dcls.asdcls, .ddlx.asddlxs, .bdef.asbdef, .srvd.srvdsrv), and DDIC DDL suffixes (.tabl.astablds, .stru.asstruds). A typed file deploys to the object in its file name (# for /), never the one in its content; a file whose main statement names another object is refused. A .prog.abap whose sibling .prog.xml says SUBC I is that include. A plain {name}.abap is typed from its first statement only when that statement names {name}; otherwise it is refused (or read as an include when no REPORT/CLASS/INTERFACE/FUNCTION statement opens it). Use this for all file-based deployments."),
 			mcp.WithString("file_path",
 				mcp.Required(),
 				mcp.Description("Absolute path to ABAP source file"),
@@ -122,7 +122,7 @@ func (s *Server) registerFileTools(shouldRegister func(string) bool) {
 			mcp.WithDescription("Save ABAP object source to local file (SAP → File). Enables BIDIRECTIONAL SYNC WORKFLOW: (1) SaveToFile downloads object from SAP, (2) edit locally with vim/VS Code/AI assistants, (3) DeployFromFile uploads changes back to SAP. Example: SaveToFile(objType=\"CLAS/OC\", objectName=\"ZCL_ML_IRIS\", outputPath=\"./src/\") creates ./src/zcl_ml_iris.clas.abap. Then edit locally and use DeployFromFile to sync back. Recommended for iterative development. Auto-determines file extension."),
 			mcp.WithString("objType",
 				mcp.Required(),
-				mcp.Description("Object type: CLAS/OC (class), PROG/P (program), INTF/OI (interface), FUGR/F (function group), FUGR/FF (function module)"),
+				mcp.Description("Object type: CLAS/OC (class), PROG/P (program), INTF/OI (interface), PROG/I (include), FUGR/F (function group), FUGR/FF (function module), DDLS/DF (CDS view), DCLS/DL (CDS access control), DDLX/EX (CDS metadata extension), BDEF/BDO (behavior definition), SRVD/SRV (service definition), TABL/DT (DDIC table DDL), TABL/DS or STRU (DDIC structure DDL)"),
 			),
 			mcp.WithString("objectName",
 				mcp.Required(),

@@ -19,7 +19,7 @@ func (c *Client) GetRevisions(ctx context.Context, objectType, name string, opts
 		return nil, err
 	}
 
-	objectType = strings.ToUpper(objectType)
+	objectType = normalizeSourceObjectType(objectType)
 	name = strings.ToUpper(name)
 	if opts == nil {
 		opts = &GetSourceOptions{}
@@ -149,12 +149,20 @@ func (c *Client) resolveRevisionURL(objectType, name string, opts *GetSourceOpti
 		return fmt.Sprintf("/sap/bc/adt/programs/includes/%s/source/main/versions", encodedName), nil
 	case "DDLS":
 		return fmt.Sprintf("/sap/bc/adt/ddic/ddl/sources/%s/source/main/versions", encodedName), nil
+	case "DCLS":
+		return fmt.Sprintf("/sap/bc/adt/acm/dcl/sources/%s/source/main/versions", url.PathEscape(strings.ToLower(name))), nil
+	case "DDLX":
+		return fmt.Sprintf("/sap/bc/adt/ddic/ddlx/sources/%s/source/main/versions", url.PathEscape(strings.ToLower(name))), nil
+	case "TABL":
+		return fmt.Sprintf("/sap/bc/adt/ddic/tables/%s/source/main/versions", url.PathEscape(strings.ToLower(name))), nil
+	case "STRU", "STRUCT":
+		return fmt.Sprintf("/sap/bc/adt/ddic/structures/%s/source/main/versions", url.PathEscape(strings.ToLower(name))), nil
 	case "BDEF":
 		return fmt.Sprintf("/sap/bc/adt/bo/behaviordefinitions/%s/source/main/versions", encodedName), nil
 	case "SRVD":
 		return fmt.Sprintf("/sap/bc/adt/ddic/srvd/sources/%s/source/main/versions", encodedName), nil
 	default:
-		return "", fmt.Errorf("unsupported object type for revisions: %s (supported: PROG, CLAS, INTF, FUNC, INCL, DDLS, BDEF, SRVD)", objectType)
+		return "", fmt.Errorf("unsupported object type for revisions: %s (supported: PROG, CLAS, INTF, FUNC, INCL, DDLS, DCLS, DDLX, TABL, STRU, BDEF, SRVD)", objectType)
 	}
 }
 

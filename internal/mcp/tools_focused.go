@@ -50,8 +50,9 @@ func focusedToolSet() map[string]bool {
 		"ActivatePackage":    true, // Batch activation of all inactive objects
 		"PrettyPrint":        true, // Format ABAP code
 		"GetInactiveObjects": true, // List pending activations
+		"CreateObject":       true, // Create ABAP/RAP/CDS objects (DCLS, DDLX, SRVB, etc.)
 		"CreatePackage":      true, // Create local packages ($...)
-		"CreateTable":        true, // Create DDIC tables from JSON
+		"CreateTable":        true, // Create DDIC tables from JSON or raw DDL
 		"CompareSource":      true, // Diff two objects
 		"CloneObject":        true, // Copy object to new name
 		"GetClassInfo":       true, // Quick class metadata
@@ -63,8 +64,9 @@ func focusedToolSet() map[string]bool {
 		// was a stranded ENQUEUE somebody clears by hand in SM12. Writing is
 		// covered by WriteSource and EditSource, which lock internally (#169).
 
-		// File-based operations (2)
-		"ImportFromFile": true, // File → SAP (replaces DeployFromFile)
+		// File-based operations (3)
+		"DeployFromFile": true, // File → SAP (create or update + activate)
+		"ImportFromFile": true, // File → SAP (alias for DeployFromFile)
 		"ExportToFile":   true, // SAP → File (replaces SaveToFile)
 
 		// System information (2)

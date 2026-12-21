@@ -25,6 +25,32 @@ type GetSourceOptions struct {
 	Method  string // Method name for method-level source extraction (optional for CLAS type)
 }
 
+// normalizeSourceObjectType maps canonical ADT type spellings (e.g. DCLS/DL,
+// DDLX/EX, DDLS/DF, TABL/DT, TABL/DS, SRVB/SVB) to the short source-workflow
+// codes expected by GetSource, WriteSource, SummarizeSource, and GetRevisions.
+func normalizeSourceObjectType(t string) string {
+	switch strings.ToUpper(strings.TrimSpace(t)) {
+	case "DCLS", "DCLS/DL":
+		return "DCLS"
+	case "DDLX", "DDLX/EX":
+		return "DDLX"
+	case "DDLS", "DDLS/DF":
+		return "DDLS"
+	case "BDEF", "BDEF/BDO":
+		return "BDEF"
+	case "SRVD", "SRVD/SRV":
+		return "SRVD"
+	case "SRVB", "SRVB/SVB":
+		return "SRVB"
+	case "TABL", "TABL/DT":
+		return "TABL"
+	case "STRU", "STRUCT", "TABL/DS":
+		return "STRU"
+	default:
+		return strings.ToUpper(strings.TrimSpace(t))
+	}
+}
+
 // GetSource is a unified tool for reading ABAP source code across different object types.
 // Replaces GetProgram, GetClass, GetInterface, GetFunction, GetInclude, GetFunctionGroup, GetClassInclude.
 //
@@ -52,7 +78,7 @@ func (c *Client) GetSource(ctx context.Context, objectType, name string, opts *G
 		opts = &GetSourceOptions{}
 	}
 
-	objectType = strings.ToUpper(objectType)
+	objectType = normalizeSourceObjectType(objectType)
 	name = strings.ToUpper(name)
 
 	switch objectType {
@@ -98,11 +124,20 @@ func (c *Client) GetSource(ctx context.Context, objectType, name string, opts *G
 	case "INCL":
 		return c.GetInclude(ctx, name)
 
+	case "DCLS":
+		return c.GetDCLS(ctx, name)
+
 	case "DDLX":
 		return c.GetDDLX(ctx, name)
 
 	case "DDLS":
 		return c.GetDDLS(ctx, name)
+
+	case "TABL":
+		return c.GetTable(ctx, name)
+
+	case "STRU", "STRUCT":
+		return c.GetStructure(ctx, name)
 
 	case "VIEW":
 		return c.GetView(ctx, name)
@@ -144,7 +179,7 @@ func (c *Client) GetSource(ctx context.Context, objectType, name string, opts *G
 		return c.GetEnhancement(ctx, name)
 
 	default:
-		return "", fmt.Errorf("unsupported object type: %s (supported: PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DDLX, VIEW, BDEF, SRVD, SRVB, MSAG, ENHO)", objectType)
+		return "", fmt.Errorf("unsupported object type: %s (supported: PROG, CLAS, INTF, FUNC, FUGR, INCL, DDLS, DDLX, DCLS, TABL, STRU, VIEW, BDEF, SRVD, SRVB, MSAG, ENHO)", objectType)
 	}
 }
 
@@ -307,7 +342,7 @@ func (c *Client) WriteSource(ctx context.Context, objectType, name, source strin
 		return nil, err
 	}
 
-	objectType = strings.ToUpper(objectType)
+	objectType = normalizeSourceObjectType(objectType)
 	name = strings.ToUpper(name)
 
 	result := &WriteSourceResult{
@@ -332,10 +367,10 @@ func (c *Client) WriteSource(ctx context.Context, objectType, name, source strin
 
 	// Validate object type
 	switch objectType {
-	case "PROG", "CLAS", "INTF", "INCL", "DDLS", "DDLX", "BDEF", "SRVD", "SRVB", "TABL":
+	case "PROG", "CLAS", "INTF", "INCL", "DDLS", "DDLX", "DCLS", "BDEF", "SRVD", "SRVB", "TABL", "STRU", "STRUCT":
 		// Supported types
 	default:
-		result.Message = fmt.Sprintf("Unsupported object type: %s (supported: PROG, CLAS, INTF, FUNC, INCL, DDLS, DDLX, BDEF, SRVD, SRVB, TABL)", objectType)
+		result.Message = fmt.Sprintf("Unsupported object type: %s (supported: PROG, CLAS, INTF, FUNC, INCL, DDLS, DDLX, DCLS, BDEF, SRVD, SRVB, TABL, STRU)", objectType)
 		return result, nil
 	}
 
@@ -398,6 +433,8 @@ func (c *Client) WriteSource(ctx context.Context, objectType, name, source strin
 			_, probeErr = c.GetInterface(ctx, name)
 		case "INCL":
 			_, probeErr = c.GetInclude(ctx, name)
+		case "DCLS":
+			_, probeErr = c.GetDCLS(ctx, name)
 		case "DDLX":
 			_, probeErr = c.GetDDLX(ctx, name)
 		case "DDLS":
@@ -410,6 +447,8 @@ func (c *Client) WriteSource(ctx context.Context, objectType, name, source strin
 			_, probeErr = c.GetSRVB(ctx, name)
 		case "TABL":
 			_, probeErr = c.GetTable(ctx, name)
+		case "STRU", "STRUCT":
+			_, probeErr = c.GetStructure(ctx, name)
 		default:
 			// No existence probe is known for this type, so upsert has nothing
 			// to decide on. Leaving it at "does not exist" is how the previous
@@ -520,6 +559,8 @@ func writeSourceUpdateObjectURL(objectType, name string) (string, bool) {
 		return fmt.Sprintf("/sap/bc/adt/oo/interfaces/%s", url.PathEscape(name)), true
 	case "INCL":
 		return fmt.Sprintf("/sap/bc/adt/programs/includes/%s", url.PathEscape(name)), true
+	case "DCLS":
+		return GetObjectURL(ObjectTypeDCLS, name, ""), true
 	case "DDLX":
 		return GetObjectURL(ObjectTypeDDLX, name, ""), true
 	case "DDLS":
@@ -530,6 +571,8 @@ func writeSourceUpdateObjectURL(objectType, name string) (string, bool) {
 		return GetObjectURL(ObjectTypeSRVD, name, ""), true
 	case "TABL":
 		return GetObjectURL(ObjectTypeTable, name, ""), true
+	case "STRU", "STRUCT":
+		return GetObjectURL(ObjectTypeStructure, name, ""), true
 	default:
 		return "", false
 	}
@@ -763,11 +806,14 @@ func (c *Client) writeSourceCreate(ctx context.Context, objectType, name, source
 
 		return result, nil
 
-	case "DDLS", "DDLX", "BDEF", "SRVD":
+	case "DDLS", "DDLX", "DCLS", "BDEF", "SRVD", "TABL", "STRU", "STRUCT":
 		// Get object type and URL
 		var objType CreatableObjectType
 		var objectURL string
 		switch objectType {
+		case "DCLS":
+			objType = ObjectTypeDCLS
+			objectURL = GetObjectURL(ObjectTypeDCLS, name, "")
 		case "DDLX":
 			objType = ObjectTypeDDLX
 			objectURL = GetObjectURL(ObjectTypeDDLX, name, "")
@@ -780,6 +826,12 @@ func (c *Client) writeSourceCreate(ctx context.Context, objectType, name, source
 		case "SRVD":
 			objType = ObjectTypeSRVD
 			objectURL = GetObjectURL(ObjectTypeSRVD, name, "")
+		case "TABL":
+			objType = ObjectTypeTable
+			objectURL = GetObjectURL(ObjectTypeTable, name, "")
+		case "STRU", "STRUCT":
+			objType = ObjectTypeStructure
+			objectURL = GetObjectURL(ObjectTypeStructure, name, "")
 		}
 		result.ObjectURL = objectURL
 		sourceURL := objectURL + "/source/main"
@@ -807,6 +859,12 @@ func (c *Client) writeSourceCreate(ctx context.Context, objectType, name, source
 			opts.Transport = chosen.Transport
 		}
 		result.Transport, result.TransportNote = opts.Transport, chosen.Reason
+
+		// For transparent/draft tables, ensure default technical settings exist
+		// before acquiring the stateful lock.
+		if objectType == "TABL" {
+			c.ensureTableDBSettings(ctx, name, opts.Description, opts.Package, opts.Transport, source)
+		}
 
 		// Created in opts.Package, which CreateObject checked against the
 		// whitelist. Both branches below (BDEF shell fill, DDLS/SRVD source
@@ -923,14 +981,18 @@ func (c *Client) writeSourceCreate(ctx context.Context, objectType, name, source
 		// SRVB (Service Binding) - source is JSON configuration
 		// Parse JSON to get binding parameters
 		var srvbConfig struct {
-			ServiceDefName  string `json:"serviceDefName"`
-			BindingType     string `json:"bindingType"`     // ODATA
-			BindingVersion  string `json:"bindingVersion"`  // V2 or V4
-			BindingCategory string `json:"bindingCategory"` // 0=WebAPI, 1=UI
+			ServiceDefName    string `json:"serviceDefName"`
+			ServiceDefinition string `json:"serviceDefinition"`
+			BindingType       string `json:"bindingType"`     // ODATA
+			BindingVersion    string `json:"bindingVersion"`  // V2 or V4
+			BindingCategory   string `json:"bindingCategory"` // 0=UI, 1=A2X/Web API
 		}
 		if err := json.Unmarshal([]byte(source), &srvbConfig); err != nil {
 			result.Message = fmt.Sprintf("Invalid SRVB JSON config: %v (expected: {\"serviceDefName\":\"...\",\"bindingType\":\"ODATA\",\"bindingVersion\":\"V4\"})", err)
 			return result, nil
+		}
+		if srvbConfig.ServiceDefName == "" {
+			srvbConfig.ServiceDefName = srvbConfig.ServiceDefinition
 		}
 
 		// Validate required fields
@@ -947,13 +1009,14 @@ func (c *Client) writeSourceCreate(ctx context.Context, objectType, name, source
 			srvbConfig.BindingVersion = "V4"
 		}
 		if srvbConfig.BindingCategory == "" {
-			srvbConfig.BindingCategory = "0" // Web API
+			srvbConfig.BindingCategory = "0" // UI (0=UI, 1=A2X/Web API)
 		}
 
 		objectURL := fmt.Sprintf("/sap/bc/adt/businessservices/bindings/%s", url.PathEscape(strings.ToLower(name)))
 		result.ObjectURL = objectURL
 
 		// Create SRVB
+		var chosen TransportChoice
 		err := c.CreateObject(ctx, CreateObjectOptions{
 			ObjectType:        ObjectTypeSRVB,
 			Name:              name,
@@ -964,11 +1027,16 @@ func (c *Client) writeSourceCreate(ctx context.Context, objectType, name, source
 			BindingVersion:    srvbConfig.BindingVersion,
 			BindingCategory:   srvbConfig.BindingCategory,
 			Transport:         opts.Transport,
+			Chosen:            &chosen,
 		})
 		if err != nil {
 			result.Message = fmt.Sprintf("Failed to create SRVB: %v", err)
 			return result, nil
 		}
+		if chosen.Transport != "" {
+			opts.Transport = chosen.Transport
+		}
+		result.Transport, result.TransportNote = opts.Transport, chosen.Reason
 
 		// Activate
 		activation, err := c.Activate(ctx, objectURL, name)
@@ -984,16 +1052,6 @@ func (c *Client) writeSourceCreate(ctx context.Context, objectType, name, source
 		} else {
 			result.Message = "Activation failed - check activation messages"
 		}
-		return result, nil
-
-	case "TABL":
-		// Update works and create does not, so say which rather than leaving the
-		// caller to conclude tables are unsupported outright. A DDIC table needs
-		// a create step this workflow has no equivalent of; writing DDL over an
-		// existing table is the part that maps cleanly.
-		result.Message = "A DDIC table cannot be created from source here — creating one needs a DDIC " +
-			"create step this workflow does not have. Editing an existing table does work: create it " +
-			"first (action=create, target=\"TABL <name>\"), then edit its DDL like any other source."
 		return result, nil
 
 	default:
@@ -1241,10 +1299,12 @@ func (c *Client) writeSourceUpdate(ctx context.Context, objectType, name, source
 
 		return result, nil
 
-	case "DDLS", "DDLX", "BDEF", "SRVD", "TABL":
+	case "DDLS", "DDLX", "DCLS", "BDEF", "SRVD", "TABL", "STRU", "STRUCT":
 		// Get object URL
 		var objectURL string
 		switch objectType {
+		case "DCLS":
+			objectURL = GetObjectURL(ObjectTypeDCLS, name, "")
 		case "DDLX":
 			objectURL = GetObjectURL(ObjectTypeDDLX, name, "")
 		case "DDLS":
@@ -1255,11 +1315,10 @@ func (c *Client) writeSourceUpdate(ctx context.Context, objectType, name, source
 			objectURL = GetObjectURL(ObjectTypeSRVD, name, "")
 		case "TABL":
 			// A DDIC table takes the same route as the CDS types: lock, write
-			// the DDL, unlock, activate. The low-level path was already there
-			// and being driven by hand — LOCK, UPDATE_SOURCE on
-			// /ddic/tables/{name}/source/main, ACTIVATE, UNLOCK — so all that
-			// was missing was the type being named here.
+			// the DDL, unlock, activate.
 			objectURL = GetObjectURL(ObjectTypeTable, name, "")
+		case "STRU", "STRUCT":
+			objectURL = GetObjectURL(ObjectTypeStructure, name, "")
 		}
 		result.ObjectURL = objectURL
 		sourceURL := objectURL + "/source/main"

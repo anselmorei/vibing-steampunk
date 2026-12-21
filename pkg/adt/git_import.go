@@ -1218,6 +1218,8 @@ func GitObjectURL(objType, name string) (string, bool) {
 		return GetObjectURL(ObjectTypePackage, name, ""), true
 	case "TABL":
 		return "/sap/bc/adt/ddic/tables/" + enc, true
+	case "STRU", "STRUCT":
+		return "/sap/bc/adt/ddic/structures/" + enc, true
 	case "DTEL":
 		return "/sap/bc/adt/ddic/dataelements/" + enc, true
 	case "DOMA":
@@ -1226,6 +1228,8 @@ func GitObjectURL(objType, name string) (string, bool) {
 		return "/sap/bc/adt/ddic/tabletypes/" + enc, true
 	case "DDLS":
 		return "/sap/bc/adt/ddic/ddl/sources/" + enc, true
+	case "DDLX":
+		return "/sap/bc/adt/ddic/ddlx/sources/" + enc, true
 	case "DCLS":
 		return "/sap/bc/adt/acm/dcl/sources/" + enc, true
 	case "BDEF":
@@ -1419,7 +1423,7 @@ func GitDeleteRank(objType string) int {
 		return 20
 	case "TTYP":
 		return 30
-	case "TABL":
+	case "TABL", "STRU", "STRUCT":
 		return 40
 	case "DTEL":
 		return 50

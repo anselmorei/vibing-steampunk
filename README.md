@@ -1102,7 +1102,7 @@ vsp boundaries '$ZDEV' --format mermaid         # visual graph with package subg
 ### Transport & Change History
 
 ```bash
-vsp changelog '$ZDEV' --since 20260101          # what changed in this package?
+vsp changelog '$ZDEV' --since 20260103          # what changed in this package?
 vsp changes '$ZDEV' --attribute SAPTEST         # group transports by CR attribute (E070A)
 ```
 
@@ -1501,7 +1501,7 @@ SAP(action="create", target="DEVC", params={"name": "$ZOZIK", "description": "Ne
 SAP(action="help",   target="debug")
 ```
 
-| Metric | Focused (101 tools) | Expert (152 tools) | Hyperfocused (1 tool) |
+| Metric | Focused (103 tools) | Expert (152 tools) | Hyperfocused (1 tool) |
 |--------|-------------------:|-------------------:|----------------------:|
 | MCP schema tokens | ~14,000 | ~40,000 | **~200** |
 | Reduction | — | — | **99.5%** |
@@ -1654,7 +1654,7 @@ vsp slim '$ZDEV' --level methods                 # dead code detection
 vsp api-surface '$ZDEV' --include-subpackages    # Clean Core API inventory
 vsp boundaries '$ZDEV' --format mermaid          # boundary crossings (visual)
 vsp boundaries '$ZDEV' --report dot              # Graphviz export
-vsp changelog '$ZDEV' --since 20260101           # transport history
+vsp changelog '$ZDEV' --since 20260103           # transport history
 vsp changes '$ZDEV' --attribute SAPTEST          # CR-level grouping
 
 # Graph & dependencies
@@ -2526,7 +2526,7 @@ One axis, three values — `--mode` or `SAP_MODE`:
 
 ```mermaid
 graph LR
-    F["focused<br/>101 tools<br/>~14K tokens"] --> E["expert<br/>152 tools<br/>~40K tokens"]
+    F["focused<br/>103 tools<br/>~14K tokens"] --> E["expert<br/>152 tools<br/>~40K tokens"]
     E --> H["hyperfocused<br/>1 tool<br/>~200 tokens<br/><i>recommended</i>"]
     style H fill:#2d6a4f,color:#fff,stroke:#4ade80,stroke-width:2px
     style F fill:#264653,color:#fff
@@ -2535,7 +2535,7 @@ graph LR
 
 | Aspect | Focused | Expert | Hyperfocused (recommended) |
 |--------|:-:|:-:|:-:|
-| **Tools** | 101 essential | 152 complete | 1 universal `SAP()` |
+| **Tools** | 103 essential | 152 complete | 1 universal `SAP()` |
 | **Schema tokens** | ~14K | ~40K | **~200** |
 | **How AI calls it** | `GetSource(type, name)` | Same, + granular tools | `SAP(action, target, params)` |
 | **Documentation** | In tool schemas | In tool schemas | `SAP(action="help")` |
@@ -2544,7 +2544,7 @@ graph LR
 
 ```bash
 vsp --mode hyperfocused  # recommended — single SAP(action, target, params) tool
-vsp --mode focused       # 101 curated tools (individual tool names)
+vsp --mode focused       # 103 curated tools (individual tool names)
 vsp --mode expert        # all 152 tools individually
 ```
 
@@ -2833,7 +2833,7 @@ See [AI-Powered RCA Workflows](reports/2025-12-05-013-ai-powered-rca-workflows.m
 
 ## Tools Reference
 
-**Focused Mode Tools (101):**
+**Focused Mode Tools (103):**
 - **Search:** SearchObject, GrepObjects, GrepPackages
 - **Read:** GetSource, GetTable, GetTableContents, RunQuery, GetPackage, GetFunctionGroup, GetCDSDependencies
 - **Debugger:** DebuggerListen, DebuggerAttach, DebuggerDetach, DebuggerStep, DebuggerGetStack, DebuggerGetVariables, SetBreakpoint, GetBreakpoints, DeleteBreakpoint
@@ -3064,7 +3064,7 @@ vibing-steampunk/
 
 | Metric | Value |
 |--------|-------|
-| **Tools** | 152 expert, 101 focused, 1 universal |
+| **Tools** | 152 expert, 103 focused, 1 universal |
 | **Unit Tests** | 1354 (`go test ./... -list '.*'`; integration tests excluded by build tag) |
 | **Platforms** | 6 (Linux, macOS, Windows × amd64/arm64) |
 

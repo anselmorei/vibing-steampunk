@@ -1,14 +1,12 @@
 package adt
 
 import (
+	"context"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 )
-
-// Editing a DDIC table was driven by hand — LOCK, UPDATE_SOURCE on
-// /ddic/tables/{name}/source/main, ACTIVATE, UNLOCK — by a project using this
-// as a library, because the high-level edit did not name the type. Every piece
-// of the route already existed; only the name was missing from three switches.
 
 func TestATableHasASourceAddress(t *testing.T) {
 	got := GetObjectURL(ObjectTypeTable, "ZDEMO_ORDERS", "")
@@ -30,17 +28,33 @@ func TestANamespacedTableIsEscaped(t *testing.T) {
 	}
 }
 
-func TestCreatingATableFromSourceSaysWhatDoesWork(t *testing.T) {
-	c := &Client{}
-	result, err := c.writeSourceCreate(nil, "TABL", "ZDEMO_ORDERS", "@EndUserText.label: 'x'",
-		&WriteSourceOptions{Package: "$ZDEMO", Description: "demo"})
+func TestCreatingATableFromSourceWorks(t *testing.T) {
+	rec := &adtRecorder{}
+	const ddl = "@EndUserText.label : 'Orders'\n@AbapCatalog.tableCategory : #TRANSPARENT\ndefine table zdemo_orders {\n  key client : abap.clnt not null;\n  key order_id : abap.char(10) not null;\n}\n"
+	client := newStubbedClient(t, rec, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/source/main"):
+			w.WriteHeader(http.StatusNotFound)
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/packages/"):
+			w.WriteHeader(http.StatusOK)
+		case r.Method == http.MethodPost && r.URL.Path == "/sap/bc/adt/ddic/tables":
+			w.WriteHeader(http.StatusCreated)
+		case strings.Contains(r.URL.Path, "/checkruns"):
+			w.Header().Set("Content-Type", "application/vnd.sap.adt.checkmessages+xml")
+			_, _ = io.WriteString(w, testEmptyCheckXML)
+		case r.Method == http.MethodPost && r.URL.Query().Get("_action") == "LOCK":
+			w.Header().Set("Content-Type", "application/vnd.sap.as+xml")
+			_, _ = io.WriteString(w, testLockXML)
+		default:
+			w.WriteHeader(http.StatusOK)
+		}
+	})
+	result, err := client.WriteSource(context.Background(), "TABL", "ZDEMO_ORDERS", ddl,
+		&WriteSourceOptions{Mode: WriteModeUpsert, Package: "$ZDEMO", Description: "Orders"})
 	if err != nil {
-		t.Fatalf("a refusal is an answer, not an error: %v", err)
+		t.Fatalf("WriteSource(TABL): %v", err)
 	}
-	if result.Success {
-		t.Fatal("creating a DDIC table from source is not supported and must not claim to be")
-	}
-	if !strings.Contains(result.Message, "Editing an existing table does work") {
-		t.Errorf("the refusal should name the route that does work, got %q", result.Message)
+	if result == nil || !result.Success || result.Mode != "created" {
+		t.Fatalf("WriteSource(TABL) = %#v, want created+success", result)
 	}
 }

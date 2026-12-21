@@ -23,8 +23,12 @@ var objectTypeMapping = map[string]struct {
 	"CLAS": {adt.ObjectTypeClass, "/sap/bc/adt/oo/classes/%s"},
 	"INTF": {adt.ObjectTypeInterface, "/sap/bc/adt/oo/interfaces/%s"},
 	"DDLS": {adt.ObjectTypeDDLS, "/sap/bc/adt/ddic/ddl/sources/%s"},
+	"DCLS": {adt.ObjectTypeDCLS, "/sap/bc/adt/acm/dcl/sources/%s"},
+	"DDLX": {adt.ObjectTypeDDLX, "/sap/bc/adt/ddic/ddlx/sources/%s"},
 	"BDEF": {adt.ObjectTypeBDEF, "/sap/bc/adt/bo/behaviordefinitions/%s"},
 	"SRVD": {adt.ObjectTypeSRVD, "/sap/bc/adt/ddic/srvd/sources/%s"},
+	"TABL": {adt.ObjectTypeTable, "/sap/bc/adt/ddic/tables/%s"},
+	"STRU": {adt.ObjectTypeStructure, "/sap/bc/adt/ddic/structures/%s"},
 }
 
 // handleDeployZip deploys objects from an embedded abapGit-format ZIP to a SAP package.

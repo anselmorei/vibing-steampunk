@@ -271,6 +271,8 @@ type CreateFunctionModuleOptions struct {
 	Source string `json:"source,omitempty"`
 	// SkipActivation leaves the module inactive.
 	SkipActivation bool `json:"skipActivation,omitempty"`
+	// Optional ABAP language version (e.g. "5"); omitted when empty.
+	AbapLanguageVersion string `json:"abapLanguageVersion,omitempty"`
 }
 
 // CreateFunctionModuleResult reports what each step of the flow did.
@@ -314,12 +316,13 @@ func (c *Client) CreateFunctionModule(ctx context.Context, opts CreateFunctionMo
 	}()
 
 	if err := c.CreateObject(ctx, CreateObjectOptions{
-		ObjectType:  ObjectTypeFunctionMod,
-		Name:        opts.Name,
-		Description: opts.Description,
-		PackageName: opts.PackageName,
-		Transport:   opts.Transport,
-		ParentName:  opts.Group,
+		ObjectType:          ObjectTypeFunctionMod,
+		Name:                opts.Name,
+		Description:         opts.Description,
+		PackageName:         opts.PackageName,
+		Transport:           opts.Transport,
+		ParentName:          opts.Group,
+		AbapLanguageVersion: opts.AbapLanguageVersion,
 	}); err != nil {
 		result.Message = fmt.Sprintf("Failed to create function module: %v", err)
 		return result, err

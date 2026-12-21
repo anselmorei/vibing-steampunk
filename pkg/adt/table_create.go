@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -42,12 +43,29 @@ type CreateTableOptions struct {
 	// replaces Fields, ClientDependentArg replaces ClientDependent.
 	FieldsJSON         string  `json:"-"`
 	ClientDependentArg *string `json:"-"`
+
+	// DDLSource, when non-empty, supplies raw ADT DDL source directly (e.g.
+	// active or RAP draft tables with '%admin : include sych_bdl_draft_admin_inc;')
+	// instead of generating DDL from Fields.
+	DDLSource string `json:"ddlSource,omitempty"`
+
+	// Optional ABAP language version (e.g. "5" for ABAP Cloud). Omitted when empty.
+	AbapLanguageVersion string `json:"abapLanguageVersion,omitempty"`
 }
 
 // ResolveCreateTableSpec parses FieldsJSON and ClientDependentArg into Fields
 // and ClientDependent, and checks the field list against the client rules.
 // CreateTable calls it after the mutation gate; it talks to nobody.
 func ResolveCreateTableSpec(opts CreateTableOptions) (CreateTableOptions, error) {
+	if strings.TrimSpace(opts.DDLSource) != "" {
+		if len(opts.Fields) > 0 || strings.TrimSpace(opts.FieldsJSON) != "" {
+			return opts, fmt.Errorf("give either fields or ddl_source, not both")
+		}
+		if opts.ClientDependent != nil || opts.ClientDependentArg != nil {
+			return opts, fmt.Errorf("client_dependent cannot be combined with ddl_source (define the client key directly in the DDL)")
+		}
+		return opts, nil
+	}
 	if opts.FieldsJSON != "" {
 		if len(opts.Fields) > 0 {
 			return opts, fmt.Errorf("give the fields either as Fields or as FieldsJSON, not both")
@@ -88,6 +106,7 @@ func (c *Client) CreateTable(ctx context.Context, opts CreateTableOptions) error
 	if opts.Package == "" {
 		opts.Package = "$TMP"
 	}
+	opts.Package = strings.ToUpper(strings.TrimSpace(opts.Package))
 	if opts.DeliveryClass == "" {
 		opts.DeliveryClass = "A"
 	}
@@ -115,9 +134,12 @@ func (c *Client) CreateTable(ctx context.Context, opts CreateTableOptions) error
 	if err != nil {
 		return err
 	}
-	ddlSource, err := generateTableDDL(opts)
-	if err != nil {
-		return err
+	ddlSource := opts.DDLSource
+	if strings.TrimSpace(ddlSource) == "" {
+		ddlSource, err = generateTableDDL(opts)
+		if err != nil {
+			return err
+		}
 	}
 
 	// Step 1: Create table object
@@ -126,9 +148,9 @@ func (c *Client) CreateTable(ctx context.Context, opts CreateTableOptions) error
                  xmlns:adtcore="http://www.sap.com/adt/core"
                  adtcore:name="%s"
                  adtcore:type="TABL/DT"
-                 adtcore:description="%s">
+                 adtcore:description="%s"%s>
   <adtcore:packageRef adtcore:name="%s"/>
-</blue:blueSource>`, escapeXML(opts.Name), escapeXML(opts.Description), escapeXML(opts.Package))
+</blue:blueSource>`, escapeXML(opts.Name), escapeXML(opts.Description), abapLanguageVersionAttr(opts.AbapLanguageVersion), escapeXML(opts.Package))
 
 	params := url.Values{}
 	if opts.Transport != "" {
@@ -142,12 +164,25 @@ func (c *Client) CreateTable(ctx context.Context, opts CreateTableOptions) error
 		ContentType: "application/vnd.sap.adt.tables.v2+xml",
 		Accept:      "application/vnd.sap.adt.tables.v2+xml",
 	})
+	if isUnsupportedMediaType(err) {
+		_, err = c.transport.Request(ctx, "/sap/bc/adt/ddic/tables", &RequestOptions{
+			Method:      http.MethodPost,
+			Query:       params,
+			Body:        []byte(createBody),
+			ContentType: "application/vnd.sap.adt.tables.v1+xml",
+			Accept:      "application/vnd.sap.adt.tables.v1+xml",
+		})
+	}
 	if err != nil {
 		return fmt.Errorf("creating table object: %w", err)
 	}
 
+	// Ensure default technical settings exist when needed for transparent/draft tables
+	// (run before LOCK so it never interrupts the stateful lock session).
+	c.ensureTableDBSettings(ctx, opts.Name, opts.Description, opts.Package, opts.Transport, ddlSource)
+
 	// Step 2: Lock, update source, unlock
-	tableURL := fmt.Sprintf("/sap/bc/adt/ddic/tables/%s", strings.ToLower(opts.Name))
+	tableURL := GetObjectURL(ObjectTypeTable, opts.Name, "")
 	sourceURL := tableURL + "/source/main"
 
 	// The table was just created in opts.Package, which the gate above
@@ -191,6 +226,58 @@ func (c *Client) CreateTable(ctx context.Context, opts CreateTableOptions) error
 	}
 
 	return nil
+}
+
+var reNonTransparentTableCategory = regexp.MustCompile(`(?i)@AbapCatalog\.tableCategory\s*:\s*#(STRUCTURE|INTTAB)\b`)
+
+// ensureTableDBSettings creates default technical settings (DD09L) for a newly
+// created transparent or RAP draft table when SAP does not auto-provision them.
+// It probes GET /sap/bc/adt/ddic/dbsettings/<name>; only on 404 does it POST
+// default APPL0/sizeCategory=0 settings. Releases that auto-provision or do not
+// expose /dbsettings are tolerated without failing table creation.
+func (c *Client) ensureTableDBSettings(ctx context.Context, name, description, pkg, transport, ddlSource string) {
+	// Strip comments and string literals before inspecting @AbapCatalog.tableCategory
+	// so a label or comment mentioning #STRUCTURE/#INTTAB never skips dbsettings.
+	if reNonTransparentTableCategory.MatchString(ddlCode(ddlSource)) {
+		return
+	}
+	encodedName := url.PathEscape(strings.ToLower(strings.TrimSpace(name)))
+	if encodedName == "" {
+		return
+	}
+	_, err := c.transport.Request(ctx, "/sap/bc/adt/ddic/dbsettings/"+encodedName, &RequestOptions{
+		Method: http.MethodGet,
+		Accept: "*/*",
+	})
+	if err == nil || !IsNotFoundError(err) {
+		return
+	}
+
+	params := url.Values{}
+	if transport != "" {
+		params.Set("corrNr", transport)
+	}
+	body := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+<dbsettings:dbSettings xmlns:dbsettings="http://www.sap.com/adt/ddic/dbsettings"
+                       xmlns:adtcore="http://www.sap.com/adt/core"
+                       adtcore:name="%s"
+                       adtcore:type="TABL/DT"
+                       adtcore:description="%s">
+  <adtcore:packageRef adtcore:name="%s"/>
+  <dbsettings:dataClass>APPL0</dbsettings:dataClass>
+  <dbsettings:sizeCategory>0</dbsettings:sizeCategory>
+  <dbsettings:buffering>
+    <dbsettings:status>NOT_ALLOWED</dbsettings:status>
+  </dbsettings:buffering>
+</dbsettings:dbSettings>`, escapeXML(strings.ToUpper(name)), escapeXML(description), escapeXML(strings.ToUpper(pkg)))
+
+	_, _ = c.transport.Request(ctx, "/sap/bc/adt/ddic/dbsettings", &RequestOptions{
+		Method:      http.MethodPost,
+		Query:       params,
+		Body:        []byte(body),
+		ContentType: "application/vnd.sap.adt.dbsettings.v1+xml",
+		Accept:      "application/vnd.sap.adt.dbsettings.v1+xml",
+	})
 }
 
 // isClientFieldType reports whether a field spec types the field as an SAP

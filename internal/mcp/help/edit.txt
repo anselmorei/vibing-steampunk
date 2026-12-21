@@ -7,7 +7,10 @@ High-level edit (recommended - auto lock/unlock/activate):
   SAP(action="edit", target="FUNC ZMY_FM", params={"source": "FUNCTION zmy_fm...ENDFUNCTION."})
       the function group is resolved from the module name; pass params={"parent": "ZMY_FG"} to name it
   SAP(action="edit", target="DDLS ZDDL_VIEW", params={"source": "@AbapCatalog..."})
+  SAP(action="edit", target="DCLS ZDCL_ROLE", params={"source": "@EndUserText.label: '...' define role zdcl_role { ... }", "package": "$TMP", "description": "Demo"})
   SAP(action="edit", target="DDLX ZC_DEMO", params={"source": "@Metadata.layer: #CUSTOMER...", "package": "$TMP", "description": "Demo"})
+  SAP(action="edit", target="TABL ZDEMO_TAB", params={"source": "@EndUserText.label: '...' define table zdemo_tab { ... }", "package": "$TMP", "description": "Demo"})
+  SAP(action="edit", target="STRU ZDEMO_STR", params={"source": "@EndUserText.label: '...' define structure zdemo_str { ... }", "package": "$TMP", "description": "Demo"})
 
 Method-level edit (CLAS only):
   SAP(action="edit", target="CLAS ZCL_TEST", params={"source": "METHOD get_data...ENDMETHOD.", "method": "GET_DATA"})

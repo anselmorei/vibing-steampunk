@@ -165,8 +165,11 @@ var fakeSearchKinds = []struct{ collection, typ string }{
 	{"ddic/dataelements", "DTEL/DE"},
 	{"ddic/domains", "DOMA/DD"},
 	{"ddic/tables", "TABL/DT"},
+	{"ddic/structures", "TABL/DS"},
 	{"ddic/ddl/sources", "DDLS/DF"},
+	{"acm/dcl/sources", "DCLS/DL"},
 	{"ddic/ddlx/sources", "DDLX/EX"},
+	{"businessservices/bindings", "SRVB/SVB"},
 	{"messageclass", "MSAG/N"},
 }
 
@@ -629,13 +632,14 @@ func routeTable(s *Server) map[string]routeFunc {
 // checked to still be in its router, and still to be claimed by the earlier
 // one, so the list cannot go stale in either direction.
 var shadowedRouteLiterals = map[string]string{
-	"routeReadAction PROG": shadowedBySource,
-	"routeReadAction CLAS": shadowedBySource,
-	"routeReadAction INTF": shadowedBySource,
-	"routeReadAction FUNC": shadowedBySource,
-	"routeReadAction FUGR": shadowedBySource,
-	"routeReadAction INCL": shadowedBySource,
-	"routeReadAction MSAG": shadowedBySource,
+	"routeReadAction PROG":   shadowedBySource,
+	"routeReadAction CLAS":   shadowedBySource,
+	"routeReadAction INTF":   shadowedBySource,
+	"routeReadAction FUNC":   shadowedBySource,
+	"routeReadAction FUGR":   shadowedBySource,
+	"routeReadAction INCL":   shadowedBySource,
+	"routeReadAction MSAG":   shadowedBySource,
+	"routeReadAction STRUCT": shadowedBySource,
 }
 
 const shadowedBySource = "routeSourceAction claims action=read for this type first; routeReadAction's case for it is dead code"

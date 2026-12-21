@@ -521,9 +521,19 @@ func (c *Client) GetDDLS(ctx context.Context, ddlsName string) (string, error) {
 // GetDDLX retrieves the source code of a CDS metadata extension.
 func (c *Client) GetDDLX(ctx context.Context, name string) (string, error) {
 	sourcePath := GetSourceURL(ObjectTypeDDLX, name, "")
-	resp, err := c.transport.Request(ctx, sourcePath, &RequestOptions{Method: http.MethodGet, Accept: "text/plain"})
+	resp, err := c.transport.Request(ctx, sourcePath, &RequestOptions{Method: http.MethodGet, Accept: "text/plain; charset=utf-8"})
 	if err != nil {
 		return "", fmt.Errorf("getting DDLX source: %w", err)
+	}
+	return string(resp.Body), nil
+}
+
+// GetDCLS retrieves the source code of a CDS access control role (DCL).
+func (c *Client) GetDCLS(ctx context.Context, name string) (string, error) {
+	sourcePath := GetSourceURL(ObjectTypeDCLS, name, "")
+	resp, err := c.transport.Request(ctx, sourcePath, &RequestOptions{Method: http.MethodGet, Accept: "text/plain; charset=utf-8"})
+	if err != nil {
+		return "", fmt.Errorf("getting DCLS source: %w", err)
 	}
 	return string(resp.Body), nil
 }
@@ -570,23 +580,23 @@ func (c *Client) GetSRVD(ctx context.Context, srvdName string) (string, error) {
 
 // ServiceBinding represents an OData Service Binding metadata
 type ServiceBinding struct {
-	Name           string `json:"name"`
-	Type           string `json:"type"`
-	Description    string `json:"description"`
-	Published      bool   `json:"published"`
-	BindingType    string `json:"bindingType"`    // ODATA
-	BindingVersion string `json:"bindingVersion"` // V2, V4
-	ServiceURL     string `json:"serviceUrl,omitempty"`
-	ServiceDefName string `json:"serviceDefName,omitempty"`
+	Name            string `json:"name"`
+	Type            string `json:"type"`
+	Description     string `json:"description"`
+	Published       bool   `json:"published"`
+	BindingType     string `json:"bindingType"`               // ODATA
+	BindingVersion  string `json:"bindingVersion"`            // V2, V4
+	BindingCategory string `json:"bindingCategory,omitempty"` // 0=UI, 1=A2X/Web API
+	ServiceURL      string `json:"serviceUrl,omitempty"`
+	ServiceDefName  string `json:"serviceDefName,omitempty"`
+	PublishLink     string `json:"publishLink,omitempty"`
+	UnpublishLink   string `json:"unpublishLink,omitempty"`
 }
 
 // GetSRVB retrieves metadata for a Service Binding.
 // SRVB (Service Binding) binds a Service Definition to a specific protocol (OData V2/V4).
 func (c *Client) GetSRVB(ctx context.Context, srvbName string) (*ServiceBinding, error) {
-	srvbName = strings.ToUpper(srvbName)
-
-	// URL encode the name to handle namespaced objects like /DMO/...
-	path := fmt.Sprintf("/sap/bc/adt/businessservices/bindings/%s", url.PathEscape(srvbName))
+	path := GetObjectURL(ObjectTypeSRVB, srvbName, "")
 	resp, err := c.transport.Request(ctx, path, &RequestOptions{
 		Method: http.MethodGet,
 		Accept: "*/*", // Service bindings may require accepting any format
@@ -599,14 +609,18 @@ func (c *Client) GetSRVB(ctx context.Context, srvbName string) (*ServiceBinding,
 }
 
 func parseSRVBMetadata(data []byte) (*ServiceBinding, error) {
-	// Strip namespace prefixes
-	xmlStr := string(data)
-	xmlStr = strings.ReplaceAll(xmlStr, "srvb:", "")
-	xmlStr = strings.ReplaceAll(xmlStr, "adtcore:", "")
-
+	// Parse XML directly without stripping namespace prefixes: encoding/xml
+	// matches local element and attribute names regardless of prefix, so
+	// literal descriptions and hrefs containing "srvb:"/"atom:" stay intact.
+	type atomLink struct {
+		Rel  string `xml:"rel,attr"`
+		Href string `xml:"href,attr"`
+	}
 	type binding struct {
-		Type    string `xml:"type,attr"`
-		Version string `xml:"version,attr"`
+		Type     string     `xml:"type,attr"`
+		Version  string     `xml:"version,attr"`
+		Category string     `xml:"category,attr"`
+		Links    []atomLink `xml:"link"`
 	}
 	type serviceRef struct {
 		URI  string `xml:"uri,attr"`
@@ -614,35 +628,79 @@ func parseSRVBMetadata(data []byte) (*ServiceBinding, error) {
 		Name string `xml:"name,attr"`
 	}
 	type serviceContent struct {
+		Published  bool       `xml:"published,attr"`
 		ServiceDef serviceRef `xml:"serviceDefinition"`
+		Links      []atomLink `xml:"link"`
 	}
 	type service struct {
-		Name    string         `xml:"name,attr"`
-		Content serviceContent `xml:"content"`
+		Name    string           `xml:"name,attr"`
+		Content []serviceContent `xml:"content"`
+		Links   []atomLink       `xml:"link"`
 	}
 	type srvbRoot struct {
-		Name        string  `xml:"name,attr"`
-		Type        string  `xml:"type,attr"`
-		Description string  `xml:"description,attr"`
-		Published   bool    `xml:"published,attr"`
-		Binding     binding `xml:"binding"`
-		Services    service `xml:"services"`
+		Name        string     `xml:"name,attr"`
+		Type        string     `xml:"type,attr"`
+		Description string     `xml:"description,attr"`
+		Published   bool       `xml:"published,attr"`
+		Binding     binding    `xml:"binding"`
+		Services    []service  `xml:"services"`
+		Links       []atomLink `xml:"link"`
 	}
 
 	var root srvbRoot
-	if err := xml.Unmarshal([]byte(xmlStr), &root); err != nil {
+	if err := xml.Unmarshal(data, &root); err != nil {
 		return nil, fmt.Errorf("parsing SRVB metadata: %w", err)
 	}
 
-	return &ServiceBinding{
-		Name:           root.Name,
-		Type:           root.Type,
-		Description:    root.Description,
-		Published:      root.Published,
-		BindingType:    root.Binding.Type,
-		BindingVersion: root.Binding.Version,
-		ServiceDefName: root.Services.Content.ServiceDef.Name,
-	}, nil
+	sb := &ServiceBinding{
+		Name:            root.Name,
+		Type:            root.Type,
+		Description:     root.Description,
+		Published:       root.Published,
+		BindingType:     root.Binding.Type,
+		BindingVersion:  root.Binding.Version,
+		BindingCategory: root.Binding.Category,
+	}
+
+	allLinks := make([]atomLink, 0, len(root.Links)+len(root.Binding.Links))
+	allLinks = append(allLinks, root.Links...)
+	for _, svc := range root.Services {
+		allLinks = append(allLinks, svc.Links...)
+		for _, content := range svc.Content {
+			if content.Published {
+				sb.Published = true
+			}
+			if sb.ServiceDefName == "" && content.ServiceDef.Name != "" {
+				sb.ServiceDefName = content.ServiceDef.Name
+			}
+			allLinks = append(allLinks, content.Links...)
+		}
+	}
+	allLinks = append(allLinks, root.Binding.Links...)
+
+	for _, l := range allLinks {
+		href := strings.TrimSpace(l.Href)
+		if href == "" {
+			continue
+		}
+		rel := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(l.Rel)), "/")
+		switch {
+		case rel == "unpublish" || strings.HasSuffix(rel, "/unpublish") || strings.HasSuffix(rel, "/unpublishjobs"):
+			if sb.UnpublishLink == "" {
+				sb.UnpublishLink = href
+			}
+		case rel == "publish" || strings.HasSuffix(rel, "/publish") || strings.HasSuffix(rel, "/publishjobs"):
+			if sb.PublishLink == "" {
+				sb.PublishLink = href
+			}
+		case strings.HasSuffix(rel, "/service") || strings.HasSuffix(rel, "/serviceurl") || strings.HasPrefix(strings.ToLower(href), "/sap/opu/odata"):
+			if sb.ServiceURL == "" {
+				sb.ServiceURL = href
+			}
+		}
+	}
+
+	return sb, nil
 }
 
 // --- Message Class Operations ---

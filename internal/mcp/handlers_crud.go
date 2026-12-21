@@ -41,9 +41,9 @@ func (s *Server) routeCRUDAction(ctx context.Context, action, objectType, object
 		case "OBJECT":
 			return s.callHandler(ctx, s.handleCreateObject, params)
 		case "DEVC":
-			return s.callHandler(ctx, s.handleCreatePackage, params)
+			return s.callHandler(ctx, s.handleCreatePackage, withName(params, objectName))
 		case "TABL":
-			return s.callHandler(ctx, s.handleCreateTable, params)
+			return s.callHandler(ctx, s.handleCreateTable, withName(params, objectName))
 		case "CLONE":
 			return s.callHandler(ctx, s.handleCloneObject, params)
 		case "ENHO":
@@ -54,7 +54,7 @@ func (s *Server) routeCRUDAction(ctx context.Context, action, objectType, object
 			return s.callHandler(ctx, s.handleCreateDomain, withName(params, objectName))
 		case "DTEL":
 			return s.callHandler(ctx, s.handleCreateDataElement, withName(params, objectName))
-		case "STRUCT", "APPEND":
+		case "STRU", "STRUCT", "APPEND":
 			return s.callHandler(ctx, s.handleCreateStructure, withName(params, objectName))
 		}
 	}
@@ -224,6 +224,10 @@ func (s *Server) handleCreateObject(ctx context.Context, request mcp.CallToolReq
 	if sd, ok := request.GetArguments()["service_definition"].(string); ok {
 		serviceDefinition = sd
 	}
+	bindingType := ""
+	if bt, ok := request.GetArguments()["binding_type"].(string); ok {
+		bindingType = bt
+	}
 	bindingVersion := ""
 	if bv, ok := request.GetArguments()["binding_version"].(string); ok {
 		bindingVersion = bv
@@ -231,6 +235,14 @@ func (s *Server) handleCreateObject(ctx context.Context, request mcp.CallToolReq
 	bindingCategory := ""
 	if bc, ok := request.GetArguments()["binding_category"].(string); ok {
 		bindingCategory = bc
+	}
+	abapLanguageVersion := ""
+	if lv, ok := request.GetArguments()["abap_language_version"].(string); ok {
+		abapLanguageVersion = lv
+	}
+	masterLanguage := ""
+	if lang, ok := request.GetArguments()["language"].(string); ok {
+		masterLanguage = lang
 	}
 
 	rfcEnabled := false
@@ -243,15 +255,18 @@ func (s *Server) handleCreateObject(ctx context.Context, request mcp.CallToolReq
 	}
 
 	opts := adt.CreateObjectOptions{
-		ObjectType:        adt.CreatableObjectType(objectType),
-		Name:              name,
-		Description:       description,
-		PackageName:       packageName,
-		Transport:         transport,
-		ParentName:        parentName,
-		ServiceDefinition: serviceDefinition,
-		BindingVersion:    bindingVersion,
-		BindingCategory:   bindingCategory,
+		ObjectType:          adt.NormalizeCreatableObjectType(adt.CreatableObjectType(objectType)),
+		Name:                name,
+		Description:         description,
+		PackageName:         packageName,
+		Transport:           transport,
+		ParentName:          parentName,
+		ServiceDefinition:   serviceDefinition,
+		BindingType:         bindingType,
+		BindingVersion:      bindingVersion,
+		BindingCategory:     bindingCategory,
+		MasterLanguage:      masterLanguage,
+		AbapLanguageVersion: abapLanguageVersion,
 	}
 
 	// A function module needs more than the creation POST: the creation
@@ -265,13 +280,14 @@ func (s *Server) handleCreateObject(ctx context.Context, request mcp.CallToolReq
 			return newToolResultError("parent_name (the function group) is required for FUGR/FF"), nil
 		}
 		fmResult, err := s.adtClient.CreateFunctionModule(ctx, adt.CreateFunctionModuleOptions{
-			Group:       parentName,
-			Name:        name,
-			Description: description,
-			PackageName: packageName,
-			Transport:   transport,
-			RFCEnabled:  rfcEnabled,
-			Source:      source,
+			Group:               parentName,
+			Name:                name,
+			Description:         description,
+			PackageName:         packageName,
+			Transport:           transport,
+			RFCEnabled:          rfcEnabled,
+			Source:              source,
+			AbapLanguageVersion: abapLanguageVersion,
 		})
 		if err != nil {
 			return newToolResultError(fmt.Sprintf("Failed to create function module: %v", err)), nil
@@ -327,18 +343,24 @@ func (s *Server) handleCreatePackage(ctx context.Context, request mcp.CallToolRe
 		softwareComponent = strings.ToUpper(sc)
 	}
 
+	abapLanguageVersion := ""
+	if lv, ok := request.GetArguments()["abap_language_version"].(string); ok && lv != "" {
+		abapLanguageVersion = lv
+	}
+
 	// Transportable packages require transport parameter
 	if !strings.HasPrefix(name, "$") && transport == "" {
 		return newToolResultError("transport is required for creating transportable packages (non-$ packages). Use --enable-transports flag."), nil
 	}
 
 	opts := adt.CreateObjectOptions{
-		ObjectType:        adt.ObjectTypePackage,
-		Name:              name,
-		Description:       description,
-		PackageName:       parent, // Parent package
-		Transport:         transport,
-		SoftwareComponent: softwareComponent,
+		ObjectType:          adt.ObjectTypePackage,
+		Name:                name,
+		Description:         description,
+		PackageName:         parent, // Parent package
+		Transport:           transport,
+		SoftwareComponent:   softwareComponent,
+		AbapLanguageVersion: abapLanguageVersion,
 	}
 
 	err := s.adtClient.CreateObject(ctx, opts)
@@ -369,9 +391,10 @@ func (s *Server) handleCreateTable(ctx context.Context, request mcp.CallToolRequ
 		return newToolResultError("description is required"), nil
 	}
 
-	fieldsJSON, ok := request.GetArguments()["fields"].(string)
-	if !ok || fieldsJSON == "" {
-		return newToolResultError("fields is required (JSON array)"), nil
+	fieldsJSON, _ := request.GetArguments()["fields"].(string)
+	ddlSource, _ := request.GetArguments()["ddl_source"].(string)
+	if strings.TrimSpace(fieldsJSON) == "" && strings.TrimSpace(ddlSource) == "" {
+		return newToolResultError("either fields (JSON array) or ddl_source (raw ADT DDL) is required"), nil
 	}
 
 	// Optional parameters
@@ -390,13 +413,20 @@ func (s *Server) handleCreateTable(ctx context.Context, request mcp.CallToolRequ
 		deliveryClass = strings.ToUpper(dc)
 	}
 
+	abapLanguageVersion := ""
+	if lv, ok := request.GetArguments()["abap_language_version"].(string); ok && lv != "" {
+		abapLanguageVersion = lv
+	}
+
 	opts := adt.CreateTableOptions{
-		Name:          name,
-		Description:   description,
-		Package:       pkg,
-		FieldsJSON:    fieldsJSON,
-		Transport:     transport,
-		DeliveryClass: deliveryClass,
+		Name:                name,
+		Description:         description,
+		Package:             pkg,
+		FieldsJSON:          fieldsJSON,
+		DDLSource:           ddlSource,
+		Transport:           transport,
+		DeliveryClass:       deliveryClass,
+		AbapLanguageVersion: abapLanguageVersion,
 	}
 
 	// client_dependent: true/false (or "true"/"false"); left out, a client key
@@ -420,24 +450,28 @@ func (s *Server) handleCreateTable(ctx context.Context, request mcp.CallToolRequ
 	if err := s.adtClient.CreateTable(ctx, opts); err != nil {
 		return newToolResultError(fmt.Sprintf("Failed to create table: %v", err)), nil
 	}
-	// CreateTable accepted these, so neither call can fail here.
-	resolved, _ := adt.ResolveCreateTableSpec(opts)
-	clientField, clientAdded, _ := adt.TableClientField(resolved)
 
 	result := map[string]interface{}{
 		"status":      "created",
 		"table":       strings.ToUpper(name),
 		"package":     pkg,
 		"description": description,
-		"fields":      len(resolved.Fields),
 	}
-	if clientField == "" {
-		result["client_dependent"] = false
+	if strings.TrimSpace(ddlSource) != "" {
+		result["ddl_source"] = true
 	} else {
-		result["client_dependent"] = true
-		result["client_field"] = clientField
-		if clientAdded {
-			result["client_field_added"] = true
+		// CreateTable accepted these, so neither call can fail here.
+		resolved, _ := adt.ResolveCreateTableSpec(opts)
+		clientField, clientAdded, _ := adt.TableClientField(resolved)
+		result["fields"] = len(resolved.Fields)
+		if clientField == "" {
+			result["client_dependent"] = false
+		} else {
+			result["client_dependent"] = true
+			result["client_field"] = clientField
+			if clientAdded {
+				result["client_field_added"] = true
+			}
 		}
 	}
 	output, _ := json.MarshalIndent(result, "", "  ")
@@ -664,8 +698,8 @@ func (s *Server) handleDeleteObject(ctx context.Context, request mcp.CallToolReq
 // package is still deleted by URL (delete OBJECT), or by git_delete_objects
 // when empty.
 var deleteNameTypes = []string{
-	"PROG", "INCL", "CLAS", "INTF", "FUGR", "FUNC", "TABL", "STRUCT", "DTEL", "DOMA",
-	"TTYP", "DDLS", "DCLS", "BDEF", "SRVD", "SRVB", "MSAG", "XSLT",
+	"PROG", "INCL", "CLAS", "INTF", "FUGR", "FUNC", "TABL", "STRU", "STRUCT", "DTEL", "DOMA",
+	"TTYP", "DDLS", "DCLS", "DDLX", "BDEF", "SRVD", "SRVB", "MSAG", "XSLT",
 }
 
 // deleteNameTypesLine is deleteNameTypes as help prints it.
@@ -703,7 +737,7 @@ func deleteURLByName(objectType, name, parent string) (string, bool) {
 			return "", false
 		}
 		return adt.GetObjectURL(adt.ObjectTypeFunctionMod, name, parent), true
-	case "STRUCT":
+	case "STRU", "STRUCT":
 		return adt.StructureURL(name), true
 	}
 	return adt.GitObjectURL(objectType, name)

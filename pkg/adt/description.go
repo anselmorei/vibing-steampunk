@@ -55,10 +55,20 @@ func DescriptionObjectURL(objectType, name, parent string) (string, error) {
 		return "/sap/bc/adt/functions/groups/" + url.PathEscape(strings.ToLower(parent)) + "/fmodules/" + enc, nil
 	case "TABL", "TABL/DT":
 		return "/sap/bc/adt/ddic/tables/" + enc, nil
+	case "STRU", "STRUCT", "TABL/DS":
+		return "/sap/bc/adt/ddic/structures/" + enc, nil
 	case "DDLS", "DDLS/DF":
 		return "/sap/bc/adt/ddic/ddl/sources/" + enc, nil
+	case "DCLS", "DCLS/DL":
+		return "/sap/bc/adt/acm/dcl/sources/" + enc, nil
+	case "DDLX", "DDLX/EX":
+		return "/sap/bc/adt/ddic/ddlx/sources/" + enc, nil
+	case "BDEF", "BDEF/BDO":
+		return "/sap/bc/adt/bo/behaviordefinitions/" + enc, nil
+	case "SRVD", "SRVD/SRV":
+		return "/sap/bc/adt/ddic/srvd/sources/" + enc, nil
 	}
-	return "", fmt.Errorf("no description handling for object type %q (PROG, INCL, CLAS, INTF, FUGR, FUNC, TABL, DDLS)", objectType)
+	return "", fmt.Errorf("no description handling for object type %q (PROG, INCL, CLAS, INTF, FUGR, FUNC, TABL, STRU, DDLS, DCLS, DDLX, BDEF, SRVD)", objectType)
 }
 
 // GetDescription reads the description from the object's metadata.

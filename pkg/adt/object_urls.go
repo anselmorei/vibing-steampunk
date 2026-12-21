@@ -11,6 +11,7 @@ import (
 // GetObjectURL returns the ADT URL for an object based on its type and name.
 // All names are URL-encoded to support namespaced objects like /UI5/CL_REPOSITORY_LOAD.
 func GetObjectURL(objectType CreatableObjectType, name string, parentName string) string {
+	objectType = NormalizeCreatableObjectType(objectType)
 	name = strings.ToUpper(name)
 	encodedName := url.PathEscape(name)
 
@@ -34,6 +35,8 @@ func GetObjectURL(objectType CreatableObjectType, name string, parentName string
 	case ObjectTypeMessageClass:
 		return fmt.Sprintf("/sap/bc/adt/messageclass/%s", url.PathEscape(strings.ToLower(name)))
 	// RAP object types - use lowercase for CDS objects
+	case ObjectTypeDCLS:
+		return fmt.Sprintf("/sap/bc/adt/acm/dcl/sources/%s", url.PathEscape(strings.ToLower(name)))
 	case ObjectTypeDDLX:
 		return fmt.Sprintf("/sap/bc/adt/ddic/ddlx/sources/%s", url.PathEscape(strings.ToLower(name)))
 	case ObjectTypeDDLS:
@@ -46,6 +49,8 @@ func GetObjectURL(objectType CreatableObjectType, name string, parentName string
 		// A DDIC table's source is its DDL, at the same shape as the CDS types
 		// above. Addressable all along; nothing asked for it.
 		return fmt.Sprintf("/sap/bc/adt/ddic/tables/%s", url.PathEscape(strings.ToLower(name)))
+	case ObjectTypeStructure:
+		return fmt.Sprintf("/sap/bc/adt/ddic/structures/%s", url.PathEscape(strings.ToLower(name)))
 	case ObjectTypeSRVB:
 		return fmt.Sprintf("/sap/bc/adt/businessservices/bindings/%s", url.PathEscape(strings.ToLower(name)))
 	default:

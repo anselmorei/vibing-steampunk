@@ -2,6 +2,8 @@ package adt
 
 import (
 	"context"
+	"encoding/xml"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -21,15 +23,43 @@ const (
 	ObjectTypeFunctionGroup CreatableObjectType = "FUGR/F"
 	ObjectTypeFunctionMod   CreatableObjectType = "FUGR/FF"
 	ObjectTypeTable         CreatableObjectType = "TABL/DT"
+	ObjectTypeStructure     CreatableObjectType = "TABL/DS"
 	ObjectTypePackage       CreatableObjectType = "DEVC/K"
 	ObjectTypeMessageClass  CreatableObjectType = "MSAG/N"
-	// RAP object types (read-only via ADT, created via RAP generators)
+	// RAP / CDS object types
+	ObjectTypeDCLS CreatableObjectType = "DCLS/DL"  // CDS Access Control Role
 	ObjectTypeDDLX CreatableObjectType = "DDLX/EX"  // CDS Metadata Extension
 	ObjectTypeDDLS CreatableObjectType = "DDLS/DF"  // CDS DDL Source
 	ObjectTypeBDEF CreatableObjectType = "BDEF/BDO" // Behavior Definition
 	ObjectTypeSRVD CreatableObjectType = "SRVD/SRV" // Service Definition
 	ObjectTypeSRVB CreatableObjectType = "SRVB/SVB" // Service Binding
 )
+
+// NormalizeCreatableObjectType maps short aliases (e.g. "DCLS", "DDLX", "TABL", "STRU")
+// to their canonical ADT CreatableObjectType values while preserving unknown values
+// so callers still reject unsupported types.
+func NormalizeCreatableObjectType(t CreatableObjectType) CreatableObjectType {
+	switch strings.ToUpper(strings.TrimSpace(string(t))) {
+	case "DCLS", "DCLS/DL":
+		return ObjectTypeDCLS
+	case "DDLX", "DDLX/EX":
+		return ObjectTypeDDLX
+	case "DDLS", "DDLS/DF":
+		return ObjectTypeDDLS
+	case "BDEF", "BDEF/BDO":
+		return ObjectTypeBDEF
+	case "SRVD", "SRVD/SRV":
+		return ObjectTypeSRVD
+	case "SRVB", "SRVB/SVB":
+		return ObjectTypeSRVB
+	case "TABL", "TABL/DT":
+		return ObjectTypeTable
+	case "STRU", "STRUCT", "TABL/DS":
+		return ObjectTypeStructure
+	default:
+		return t
+	}
+}
 
 // CreateObjectOptions contains options for creating a new ABAP object.
 type CreateObjectOptions struct {
@@ -87,9 +117,13 @@ type CreateObjectOptions struct {
 	// For BDEF: source code (required for creation - ADT API embeds source in creation request)
 	Source string `json:"source,omitempty"`
 
-	// For MSAG: the original language as an ISO code ("EN", "DE"); the
-	// session language when empty.
+	// For MSAG/DCLS/DDLX/TABL/STRU: the original language as an ISO code ("EN", "DE");
+	// the session language when empty.
 	MasterLanguage string `json:"masterLanguage,omitempty"`
+
+	// Optional ABAP language version (e.g. "5" for ABAP for Cloud Development,
+	// "2" for Key User). Omitted from XML when empty to inherit from package TDEVC.
+	AbapLanguageVersion string `json:"abapLanguageVersion,omitempty"`
 }
 
 // objectTypeInfo contains metadata for creating object types.
@@ -146,7 +180,12 @@ var objectTypes = map[CreatableObjectType]objectTypeInfo{
 		rootName:     "pack:package",
 		namespace:    `xmlns:pack="http://www.sap.com/adt/packages"`,
 	},
-	// RAP object types
+	// RAP / CDS object types
+	ObjectTypeDCLS: {
+		creationPath: "/sap/bc/adt/acm/dcl/sources",
+		rootName:     "dcl:dclSource",
+		namespace:    `xmlns:dcl="http://www.sap.com/adt/acm/dcl"`,
+	},
 	ObjectTypeDDLX: {
 		creationPath: "/sap/bc/adt/ddic/ddlx/sources",
 		rootName:     "ddlx:ddlxSource",
@@ -172,6 +211,16 @@ var objectTypes = map[CreatableObjectType]objectTypeInfo{
 		rootName:     "srvb:serviceBinding",
 		namespace:    `xmlns:srvb="http://www.sap.com/adt/ddic/ServiceBindings"`,
 	},
+	ObjectTypeTable: {
+		creationPath: "/sap/bc/adt/ddic/tables",
+		rootName:     "blue:blueSource",
+		namespace:    `xmlns:blue="http://www.sap.com/wbobj/blue"`,
+	},
+	ObjectTypeStructure: {
+		creationPath: "/sap/bc/adt/ddic/structures",
+		rootName:     "blue:blueSource",
+		namespace:    `xmlns:blue="http://www.sap.com/wbobj/blue"`,
+	},
 }
 
 // CreateObject creates a new ABAP object.
@@ -179,6 +228,7 @@ var objectTypes = map[CreatableObjectType]objectTypeInfo{
 // This prevents orphan ENQUEUE locks that SAP creates internally during CreateObject
 // before validating the request. These orphan locks can only be cleared via SM12.
 func (c *Client) CreateObject(ctx context.Context, opts CreateObjectOptions) error {
+	opts.ObjectType = NormalizeCreatableObjectType(opts.ObjectType)
 	typeInfo, ok := objectTypes[opts.ObjectType]
 	if !ok {
 		return fmt.Errorf("unsupported object type: %s", opts.ObjectType)
@@ -263,40 +313,126 @@ func (c *Client) CreateObject(ctx context.Context, opts CreateObjectOptions) err
 	if defaultResponsible == "" {
 		defaultResponsible = "DDIC" // Fallback to standard development user
 	}
-	body := buildCreateObjectBody(opts, typeInfo, defaultResponsible)
 
 	params := url.Values{}
 	if opts.Transport != "" {
 		params.Set("corrNr", opts.Transport)
 	}
 
-	// BDEF requires specific content type
+	// Type-specific content types, accept headers, master language defaults, and 415 fallbacks.
 	contentType := "application/*"
-	if opts.ObjectType == ObjectTypeDDLX {
-		contentType = "application/vnd.sap.adt.ddic.ddlx.v1+xml"
+	acceptHeader := ""
+	var fallbackCTs []string
+	var discoveryCategory string
+
+	switch opts.ObjectType {
+	case ObjectTypeDDLS:
+		contentType = "application/vnd.sap.adt.ddl.source+xml"
+		fallbackCTs = []string{
+			"application/vnd.sap.adt.ddl.sources+xml",
+			"application/vnd.sap.adt.ddl.source.v1+xml",
+			"application/*",
+		}
+		discoveryCategory = "http://www.sap.com/adt/categories/ddic/ddlsources"
 		if opts.MasterLanguage == "" {
 			opts.MasterLanguage = c.config.Language
 		}
-		body = buildCreateObjectBody(opts, typeInfo, defaultResponsible)
-	}
-	if opts.ObjectType == ObjectTypeBDEF {
+	case ObjectTypeSRVD:
+		contentType = "application/vnd.sap.adt.ddic.srvd.v1+xml"
+		fallbackCTs = []string{
+			"application/vnd.sap.adt.ddic.srvdsources+xml",
+			"application/*",
+		}
+		discoveryCategory = "http://www.sap.com/adt/categories/ddic/srvdsources"
+		if opts.MasterLanguage == "" {
+			opts.MasterLanguage = c.config.Language
+		}
+	case ObjectTypeDCLS:
+		contentType = "application/vnd.sap.adt.acm.dcl.source.v1+xml"
+		fallbackCTs = []string{"application/vnd.sap.adt.acm.dcl.sources+xml"}
+		discoveryCategory = "http://www.sap.com/adt/categories/acm/dclsources"
+		if opts.MasterLanguage == "" {
+			opts.MasterLanguage = c.config.Language
+		}
+	case ObjectTypeDDLX:
+		contentType = "application/vnd.sap.adt.ddic.ddlx.v1+xml"
+		fallbackCTs = []string{"application/vnd.sap.adt.ddic.ddlx.source.v1+xml"}
+		discoveryCategory = "http://www.sap.com/adt/categories/ddic/ddlxsources"
+		if opts.MasterLanguage == "" {
+			opts.MasterLanguage = c.config.Language
+		}
+	case ObjectTypeBDEF:
 		contentType = "application/vnd.sap.adt.blues.v1+xml"
-	}
-	if opts.ObjectType == ObjectTypeMessageClass {
+	case ObjectTypeMessageClass:
 		contentType = "application/vnd.sap.adt.mc.messageclass+xml"
 		if opts.MasterLanguage == "" {
 			opts.MasterLanguage = c.config.Language
 		}
-		body = buildCreateObjectBody(opts, typeInfo, defaultResponsible)
+	case ObjectTypeTable:
+		contentType = "application/vnd.sap.adt.tables.v2+xml"
+		acceptHeader = "application/vnd.sap.adt.tables.v2+xml"
+		fallbackCTs = []string{"application/vnd.sap.adt.tables.v1+xml", "application/*"}
+		if opts.MasterLanguage == "" {
+			opts.MasterLanguage = c.config.Language
+		}
+	case ObjectTypeStructure:
+		contentType = "application/vnd.sap.adt.structures.v2+xml"
+		acceptHeader = "application/vnd.sap.adt.structures.v2+xml"
+		fallbackCTs = []string{"application/vnd.sap.adt.structures.v1+xml", "application/*"}
+		if opts.MasterLanguage == "" {
+			opts.MasterLanguage = c.config.Language
+		}
+	}
+
+	body := buildCreateObjectBody(opts, typeInfo, defaultResponsible)
+
+	postCreate := func(ct string) error {
+		accept := acceptHeader
+		// When falling back to another media type on 415, don't pin an
+		// incompatible v2 Accept header.
+		if accept != "" && !strings.EqualFold(ct, contentType) {
+			accept = ct
+		}
+		_, reqErr := c.transport.Request(ctx, creationURL, &RequestOptions{
+			Method:      http.MethodPost,
+			Query:       params,
+			Body:        []byte(body),
+			ContentType: ct,
+			Accept:      accept,
+		})
+		return reqErr
 	}
 
 	// First attempt
-	_, err := c.transport.Request(ctx, creationURL, &RequestOptions{
-		Method:      http.MethodPost,
-		Query:       params,
-		Body:        []byte(body),
-		ContentType: contentType,
-	})
+	usedCT := contentType
+	err := postCreate(usedCT)
+
+	// On 415 Unsupported Media Type, consult ADT discovery and try release-specific fallbacks.
+	if isUnsupportedMediaType(err) && (len(fallbackCTs) > 0 || discoveryCategory != "") {
+		tried := map[string]bool{strings.ToLower(usedCT): true}
+		var candidates []string
+		if discoveryCategory != "" {
+			for _, discovered := range c.discoverCollectionAcceptTypes(ctx, creationURL, discoveryCategory) {
+				if !tried[strings.ToLower(discovered)] {
+					tried[strings.ToLower(discovered)] = true
+					candidates = append(candidates, discovered)
+				}
+			}
+		}
+		for _, fb := range fallbackCTs {
+			if !tried[strings.ToLower(fb)] {
+				tried[strings.ToLower(fb)] = true
+				candidates = append(candidates, fb)
+			}
+		}
+		for _, cand := range candidates {
+			usedCT = cand
+			err = postCreate(usedCT)
+			if !isUnsupportedMediaType(err) {
+				break
+			}
+		}
+	}
 
 	// If we hit a lock conflict, try to clean up orphan lock and retry once
 	if isLockConflictError(err) {
@@ -306,12 +442,7 @@ func (c *Client) CreateObject(ctx context.Context, opts CreateObjectOptions) err
 			c.tryCleanupOrphanLock(ctx, objectURL)
 
 			// Retry creation
-			_, err = c.transport.Request(ctx, creationURL, &RequestOptions{
-				Method:      http.MethodPost,
-				Query:       params,
-				Body:        []byte(body),
-				ContentType: contentType,
-			})
+			err = postCreate(usedCT)
 		}
 	}
 
@@ -359,11 +490,127 @@ func creationURLFor(opts CreateObjectOptions, typeInfo objectTypeInfo) string {
 	return typeInfo.creationPath
 }
 
+func abapLanguageVersionAttr(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return ""
+	}
+	return fmt.Sprintf("\n  adtcore:abapLanguageVersion=\"%s\"", escapeXML(v))
+}
+
+func isUnsupportedMediaType(err error) bool {
+	if err == nil {
+		return false
+	}
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusUnsupportedMediaType
+}
+
+// discoverCollectionAcceptTypes reads ADT discovery and returns concrete XML
+// <accept> media types advertised for the collection matching category or collectionPath.
+func (c *Client) discoverCollectionAcceptTypes(ctx context.Context, collectionPath, category string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, discPath := range []string{"/sap/bc/adt/core/discovery", "/sap/bc/adt/discovery"} {
+		resp, err := c.transport.Request(ctx, discPath, &RequestOptions{
+			Method: http.MethodGet,
+			Accept: "application/atomsvc+xml, application/xml;q=0.9, */*;q=0.8",
+		})
+		if err != nil || resp == nil || len(resp.Body) == 0 {
+			continue
+		}
+		for _, ct := range parseDiscoveryAcceptTypes(resp.Body, collectionPath, category) {
+			if !seen[strings.ToLower(ct)] {
+				seen[strings.ToLower(ct)] = true
+				out = append(out, ct)
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return out
+}
+
+func isConcreteXMLMediaType(mt string) bool {
+	if i := strings.Index(mt, ";"); i >= 0 {
+		mt = mt[:i]
+	}
+	mt = strings.ToLower(strings.TrimSpace(mt))
+	if mt == "" || strings.Contains(mt, "*") {
+		return false
+	}
+	return mt == "application/xml" || mt == "text/xml" || strings.HasSuffix(mt, "+xml")
+}
+
+func parseDiscoveryAcceptTypes(data []byte, collectionPath, category string) []string {
+	type discCategory struct {
+		Scheme string `xml:"scheme,attr"`
+		Term   string `xml:"term,attr"`
+	}
+	type discCollection struct {
+		Href       string         `xml:"href,attr"`
+		Accept     []string       `xml:"accept"`
+		Categories []discCategory `xml:"category"`
+	}
+	type discWorkspace struct {
+		Collections []discCollection `xml:"collection"`
+	}
+	type discService struct {
+		Workspaces []discWorkspace `xml:"workspace"`
+	}
+	var svc discService
+	if err := xml.Unmarshal(data, &svc); err != nil {
+		return nil
+	}
+	normPath := func(href string) string {
+		if u, err := url.Parse(strings.TrimSpace(href)); err == nil && u.Path != "" {
+			href = u.Path
+		}
+		return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(href)), "/")
+	}
+	wantPath := normPath(collectionPath)
+	var out []string
+	seen := map[string]bool{}
+	for _, ws := range svc.Workspaces {
+		for _, col := range ws.Collections {
+			matched := false
+			if wantPath != "" {
+				gotPath := normPath(col.Href)
+				if gotPath == wantPath || strings.HasSuffix(gotPath, wantPath) {
+					matched = true
+				}
+			}
+			if !matched && category != "" {
+				for _, cat := range col.Categories {
+					if strings.EqualFold(cat.Scheme, category) || strings.EqualFold(cat.Term, category) ||
+						strings.EqualFold(strings.TrimSuffix(cat.Scheme, "/")+"/"+strings.TrimPrefix(cat.Term, "/"), category) {
+						matched = true
+						break
+					}
+				}
+			}
+			if !matched {
+				continue
+			}
+			for _, a := range col.Accept {
+				a = strings.TrimSpace(a)
+				if isConcreteXMLMediaType(a) && !seen[strings.ToLower(a)] {
+					seen[strings.ToLower(a)] = true
+					out = append(out, a)
+				}
+			}
+		}
+	}
+	return out
+}
+
 func buildCreateObjectBody(opts CreateObjectOptions, typeInfo objectTypeInfo, defaultResponsible string) string {
 	responsible := opts.Responsible
 	if responsible == "" {
 		responsible = defaultResponsible
 	}
+	langVerAttr := abapLanguageVersionAttr(opts.AbapLanguageVersion)
 
 	// A type that registered its own builder owns its whole payload.
 	if typeInfo.bodyBuilder != nil {
@@ -386,7 +633,7 @@ func buildCreateObjectBody(opts CreateObjectOptions, typeInfo objectTypeInfo, de
   adtcore:description="%s"
   adtcore:name="%s"
   adtcore:type="%s"
-  adtcore:responsible="%s">
+  adtcore:responsible="%s"%s>
   <pack:attributes pack:packageType="development"/>
   <pack:superPackage adtcore:name="%s" adtcore:type="DEVC/K"/>
   <pack:applicationComponent/>
@@ -404,6 +651,7 @@ func buildCreateObjectBody(opts CreateObjectOptions, typeInfo objectTypeInfo, de
 			escapeXML(opts.Name),
 			escapeXML(string(opts.ObjectType)),
 			escapeXML(responsible),
+			langVerAttr,
 			escapeXML(opts.PackageName),
 			escapeXML(softwareComponent),
 			escapeXML(transportLayer),
@@ -417,7 +665,7 @@ func buildCreateObjectBody(opts CreateObjectOptions, typeInfo objectTypeInfo, de
   adtcore:description="%s"
   adtcore:name="%s"
   adtcore:type="%s"
-  adtcore:responsible="%s">
+  adtcore:responsible="%s"%s>
   <adtcore:containerRef adtcore:name="%s" adtcore:type="FUGR/F"
     adtcore:uri="/sap/bc/adt/functions/groups/%s"/>
 </%s>`,
@@ -426,6 +674,7 @@ func buildCreateObjectBody(opts CreateObjectOptions, typeInfo objectTypeInfo, de
 			escapeXML(opts.Name),
 			escapeXML(string(opts.ObjectType)),
 			escapeXML(responsible),
+			langVerAttr,
 			escapeXML(strings.ToUpper(opts.ParentName)),
 			escapeXML(url.PathEscape(strings.ToLower(opts.ParentName))),
 			typeInfo.rootName)
@@ -433,13 +682,17 @@ func buildCreateObjectBody(opts CreateObjectOptions, typeInfo objectTypeInfo, de
 
 	// For SRVD (Service Definition), include the srvdSourceType attribute
 	if opts.ObjectType == ObjectTypeSRVD {
+		langAttr := ""
+		if lang := strings.ToUpper(strings.TrimSpace(opts.MasterLanguage)); lang != "" {
+			langAttr = fmt.Sprintf("\n  adtcore:masterLanguage=\"%s\"", escapeXML(lang))
+		}
 		return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <%s %s xmlns:adtcore="http://www.sap.com/adt/core"
   adtcore:description="%s"
   adtcore:name="%s"
   adtcore:type="%s"
   adtcore:responsible="%s"
-  srvd:srvdSourceType="S">
+  srvd:srvdSourceType="S"%s%s>
   <adtcore:packageRef adtcore:name="%s"/>
 </%s>`,
 			typeInfo.rootName, typeInfo.namespace,
@@ -447,30 +700,33 @@ func buildCreateObjectBody(opts CreateObjectOptions, typeInfo objectTypeInfo, de
 			escapeXML(opts.Name),
 			escapeXML(string(opts.ObjectType)),
 			escapeXML(responsible),
+			langAttr,
+			langVerAttr,
 			escapeXML(opts.PackageName),
 			typeInfo.rootName)
 	}
 
 	// For SRVB (Service Binding), include service definition and binding info
 	if opts.ObjectType == ObjectTypeSRVB {
-		bindingType := opts.BindingType
+		bindingType := strings.ToUpper(strings.TrimSpace(opts.BindingType))
 		if bindingType == "" {
 			bindingType = "ODATA"
 		}
-		bindingVersion := opts.BindingVersion
+		bindingVersion := strings.ToUpper(strings.TrimSpace(opts.BindingVersion))
 		if bindingVersion == "" {
 			bindingVersion = "V2"
 		}
-		bindingCategory := opts.BindingCategory
+		bindingCategory := strings.TrimSpace(opts.BindingCategory)
 		if bindingCategory == "" {
 			bindingCategory = "0" // UI (SRVB_BND_CATEGORY: 0=UI, 1=A2X/Web API)
 		}
+		serviceDef := strings.ToUpper(strings.TrimSpace(opts.ServiceDefinition))
 		return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <%s %s xmlns:adtcore="http://www.sap.com/adt/core"
   adtcore:description="%s"
   adtcore:name="%s"
   adtcore:type="%s"
-  adtcore:responsible="%s">
+  adtcore:responsible="%s"%s>
   <adtcore:packageRef adtcore:name="%s"/>
   <srvb:services srvb:name="%s">
     <srvb:content srvb:version="0001">
@@ -486,9 +742,10 @@ func buildCreateObjectBody(opts CreateObjectOptions, typeInfo objectTypeInfo, de
 			escapeXML(opts.Name),
 			escapeXML(string(opts.ObjectType)),
 			escapeXML(responsible),
+			langVerAttr,
 			escapeXML(opts.PackageName),
 			escapeXML(opts.Name),
-			escapeXML(strings.ToUpper(opts.ServiceDefinition)),
+			escapeXML(serviceDef),
 			escapeXML(bindingCategory),
 			escapeXML(bindingType),
 			escapeXML(bindingVersion),
@@ -504,19 +761,44 @@ func buildCreateObjectBody(opts CreateObjectOptions, typeInfo objectTypeInfo, de
   adtcore:description="%s"
   adtcore:name="%s"
   adtcore:type="%s"
-  adtcore:responsible="%s">
+  adtcore:responsible="%s"%s>
   <adtcore:packageRef adtcore:name="%s"/>
 </blue:blueSource>`,
 			escapeXML(opts.Description),
 			escapeXML(opts.Name),
 			escapeXML(string(opts.ObjectType)),
 			escapeXML(responsible),
+			langVerAttr,
 			escapeXML(opts.PackageName))
+	}
+
+	// DCLS (CDS Access Control Role)
+	if opts.ObjectType == ObjectTypeDCLS {
+		language := strings.ToUpper(strings.TrimSpace(opts.MasterLanguage))
+		if language == "" {
+			language = "EN"
+		}
+		return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+<%s %s xmlns:adtcore="http://www.sap.com/adt/core"
+  adtcore:type="%s"
+  adtcore:name="%s"
+  adtcore:description="%s"
+  adtcore:masterLanguage="%s"%s>
+  <adtcore:packageRef adtcore:name="%s"/>
+</%s>`,
+			typeInfo.rootName, typeInfo.namespace,
+			escapeXML(string(opts.ObjectType)),
+			escapeXML(opts.Name),
+			escapeXML(opts.Description),
+			escapeXML(language),
+			langVerAttr,
+			escapeXML(opts.PackageName),
+			typeInfo.rootName)
 	}
 
 	// DDLX requires a language and a fully qualified package reference.
 	if opts.ObjectType == ObjectTypeDDLX {
-		language := opts.MasterLanguage
+		language := strings.ToUpper(strings.TrimSpace(opts.MasterLanguage))
 		if language == "" {
 			language = "EN"
 		}
@@ -525,23 +807,52 @@ func buildCreateObjectBody(opts CreateObjectOptions, typeInfo objectTypeInfo, de
   adtcore:name="%s"
   adtcore:type="%s"
   adtcore:description="%s"
-  adtcore:language="%s">
+  adtcore:language="%s"%s>
   <adtcore:packageRef
       adtcore:uri="/sap/bc/adt/packages/%s"
       adtcore:type="DEVC/K"
       adtcore:name="%s"/>
 </%s>`, typeInfo.rootName, typeInfo.namespace, escapeXML(opts.Name), escapeXML(string(opts.ObjectType)),
-			escapeXML(opts.Description), escapeXML(language),
+			escapeXML(opts.Description), escapeXML(language), langVerAttr,
 			escapeXML(url.PathEscape(strings.ToLower(opts.PackageName))), escapeXML(opts.PackageName), typeInfo.rootName)
 	}
 
-	// Standard object creation (DDLS uses standard body)
+	// DDIC tables (TABL/DT) and structures (TABL/DS) use blue:blueSource.
+	if opts.ObjectType == ObjectTypeTable || opts.ObjectType == ObjectTypeStructure {
+		langAttr := ""
+		if lang := strings.ToUpper(strings.TrimSpace(opts.MasterLanguage)); lang != "" {
+			langAttr = fmt.Sprintf("\n  adtcore:masterLanguage=\"%s\"", escapeXML(lang))
+		}
+		return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
+<%s %s xmlns:adtcore="http://www.sap.com/adt/core"
+  adtcore:name="%s"
+  adtcore:type="%s"
+  adtcore:description="%s"%s%s>
+  <adtcore:packageRef adtcore:name="%s"/>
+</%s>`,
+			typeInfo.rootName, typeInfo.namespace,
+			escapeXML(opts.Name),
+			escapeXML(string(opts.ObjectType)),
+			escapeXML(opts.Description),
+			langAttr,
+			langVerAttr,
+			escapeXML(opts.PackageName),
+			typeInfo.rootName)
+	}
+
+	// Standard object creation (DDLS uses standard body, plus optional masterLanguage)
+	langAttr := ""
+	if opts.ObjectType == ObjectTypeDDLS {
+		if lang := strings.ToUpper(strings.TrimSpace(opts.MasterLanguage)); lang != "" {
+			langAttr = fmt.Sprintf("\n  adtcore:masterLanguage=\"%s\"", escapeXML(lang))
+		}
+	}
 	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <%s %s xmlns:adtcore="http://www.sap.com/adt/core"
   adtcore:description="%s"
   adtcore:name="%s"
   adtcore:type="%s"
-  adtcore:responsible="%s">
+  adtcore:responsible="%s"%s%s>
   <adtcore:packageRef adtcore:name="%s"/>
 </%s>`,
 		typeInfo.rootName, typeInfo.namespace,
@@ -549,6 +860,8 @@ func buildCreateObjectBody(opts CreateObjectOptions, typeInfo objectTypeInfo, de
 		escapeXML(opts.Name),
 		escapeXML(string(opts.ObjectType)),
 		escapeXML(responsible),
+		langAttr,
+		langVerAttr,
 		escapeXML(opts.PackageName),
 		typeInfo.rootName)
 }

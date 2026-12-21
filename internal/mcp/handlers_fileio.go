@@ -84,7 +84,7 @@ func (s *Server) handleSaveToFile(ctx context.Context, request mcp.CallToolReque
 	if !ok || objTypeStr == "" {
 		objTypeStr, ok = request.GetArguments()["object_type"].(string)
 		if !ok || objTypeStr == "" {
-			return newToolResultError("object_type is required (e.g., PROG, CLAS, INTF, FUGR, FUNC, DDLS, BDEF, SRVD)"), nil
+			return newToolResultError("object_type is required (e.g., PROG, CLAS, INTF, FUGR, FUNC, DDLS, DCLS, DDLX, BDEF, SRVD, TABL, STRU)"), nil
 		}
 	}
 
@@ -127,15 +127,23 @@ func (s *Server) handleSaveToFile(ctx context.Context, request mcp.CallToolReque
 		objType = adt.ObjectTypeFunctionMod
 	case "INCL", "PROG/I":
 		objType = adt.ObjectTypeInclude
-	// RAP types
+	// RAP / CDS / DDIC DDL types
 	case "DDLS", "DDLS/DF":
 		objType = adt.ObjectTypeDDLS
+	case "DCLS", "DCLS/DL":
+		objType = adt.ObjectTypeDCLS
+	case "DDLX", "DDLX/EX":
+		objType = adt.ObjectTypeDDLX
 	case "BDEF", "BDEF/BDO":
 		objType = adt.ObjectTypeBDEF
 	case "SRVD", "SRVD/SRV":
 		objType = adt.ObjectTypeSRVD
+	case "TABL", "TABL/DT":
+		objType = adt.ObjectTypeTable
+	case "STRU", "STRUCT", "TABL/DS":
+		objType = adt.ObjectTypeStructure
 	default:
-		objType = adt.CreatableObjectType(objTypeStr)
+		objType = adt.NormalizeCreatableObjectType(adt.CreatableObjectType(objTypeStr))
 	}
 
 	outputPath, err := exportOutputPath(request.GetArguments(), objType, objectName, parentName)

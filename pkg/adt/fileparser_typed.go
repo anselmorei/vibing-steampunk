@@ -222,9 +222,15 @@ func checkFunctionStatement(filePath, name string) error {
 }
 
 var (
-	ddlsDefine = regexp.MustCompile(`(?i)(?:^|[\s;])define\s+(?:(?:root|view|entity|table|function|abstract|custom|hierarchy|transient|external)\s+)+([a-z0-9_/]+)`)
-	bdefDefine = regexp.MustCompile(`(?i)(?:^|[\s;])define\s+behavior\s+for\s+([a-z0-9_/]+)`)
-	srvdDefine = regexp.MustCompile(`(?i)(?:^|[\s;])define\s+service\s+([a-z0-9_/]+)`)
+	ddlsDefine           = regexp.MustCompile(`(?i)(?:^|[\s;])define\s+((?:(?:root|view|entity|table|function|abstract|custom|hierarchy|transient|external)\s+)+)([a-z0-9_/]+)`)
+	ddlsSQLViewNameAnnot = regexp.MustCompile(`(?i)@AbapCatalog\.sqlViewName\s*:`)
+	dclsDefine           = regexp.MustCompile(`(?i)(?:^|[\s;])define\s+(?:role|aspect|accesspolicy)\s+([a-z0-9_/]+)`)
+	ddlxDefine           = regexp.MustCompile(`(?i)(?:^|[\s;])annotate\s+(?:view|entity)\s+([a-z0-9_/]+)`)
+	bdefDefine           = regexp.MustCompile(`(?i)(?:^|[\s;])define\s+behavior\s+for\s+([a-z0-9_/]+)`)
+	srvdDefine           = regexp.MustCompile(`(?i)(?:^|[\s;])define\s+service\s+([a-z0-9_/]+)`)
+	tablDefine           = regexp.MustCompile(`(?i)(?:^|[\s;])define\s+table\s+([a-z0-9_/]+)`)
+	struDefine           = regexp.MustCompile(`(?i)(?:^|[\s;])define\s+structure\s+([a-z0-9_/]+)`)
+	struExtend           = regexp.MustCompile(`(?i)(?:^|[\s;])extend\s+type\s+[a-z0-9_/]+\s+with\s+([a-z0-9_/]+)`)
 	// An extension is named apart from what it extends, so its statement
 	// says nothing about the file's own name.
 	ddlsExtend = regexp.MustCompile(`(?i)(?:^|[\s;])extend\s+view\b`)
@@ -233,10 +239,26 @@ var (
 	sqlLiteral = regexp.MustCompile(`'[^']*'`)
 )
 
-// checkSourceDefinition checks a CDS, behavior or service definition source:
+// isClassicDDLSKind reports whether the keywords between "define" and the name
+// denote a classic DDIC-based CDS view ("view" or "root view", without
+// entity/custom/abstract/table/function/hierarchy/transient/external).
+func isClassicDDLSKind(kindTokens string) bool {
+	fields := strings.Fields(strings.ToUpper(kindTokens))
+	if len(fields) == 1 && fields[0] == "VIEW" {
+		return true
+	}
+	if len(fields) == 2 && fields[0] == "ROOT" && fields[1] == "VIEW" {
+		return true
+	}
+	return false
+}
+
+// checkSourceDefinition checks a CDS, behavior, service, table, or structure source:
 // its define statement must name the object the file is named for. A
 // behavior definition is named for its root entity, the first one it
-// defines behavior for.
+// defines behavior for. Classic DDIC-based DDLS views (@AbapCatalog.sqlViewName
+// + "define [root] view <entity>") may legally have a DDLNAME (filename) that
+// differs from the CDS view entity name.
 func checkSourceDefinition(filePath string, kind CreatableObjectType, name string) error {
 	base := filepath.Base(filePath)
 	data, err := os.ReadFile(filePath)
@@ -248,20 +270,35 @@ func checkSourceDefinition(filePath string, kind CreatableObjectType, name strin
 	switch kind {
 	case ObjectTypeDDLS:
 		define, extend, want = ddlsDefine, ddlsExtend, "define view [entity] "+name
+	case ObjectTypeDCLS:
+		define, want = dclsDefine, "define role "+name
+	case ObjectTypeDDLX:
+		// A metadata extension can be named differently from the CDS view/entity
+		// it annotates, so verify only that it contains an annotate statement.
+		define, want = ddlxDefine, "annotate view|entity <target>"
 	case ObjectTypeBDEF:
 		define, extend, want = bdefDefine, bdefExtend, "define behavior for "+name
 	case ObjectTypeSRVD:
 		define, extend, want = srvdDefine, srvdExtend, "define service "+name
+	case ObjectTypeTable:
+		define, want = tablDefine, "define table "+name
+	case ObjectTypeStructure:
+		define, want = struDefine, "define structure "+name
 	default:
 		return nil
 	}
 	// The statement may span lines (define root view entity<newline>ZI_X),
 	// so the source is read as one text: comments, literals and annotation
-	// lines out, the rest joined.
+	// lines out, the rest joined. Track @AbapCatalog.sqlViewName outside comments
+	// to distinguish classic DDIC-based DDLS views from modern CDS entities.
 	inBlock := false
+	hasSQLViewName := false
 	var text strings.Builder
 	for _, line := range strings.Split(strings.TrimPrefix(string(data), "\uFEFF"), "\n") {
 		line = stripDDLComments(line, &inBlock)
+		if ddlsSQLViewNameAnnot.MatchString(line) {
+			hasSQLViewName = true
+		}
 		line = sqlLiteral.ReplaceAllString(line, "''")
 		if strings.HasPrefix(strings.TrimSpace(line), "@") {
 			continue
@@ -271,14 +308,49 @@ func checkSourceDefinition(filePath string, kind CreatableObjectType, name strin
 	}
 	src := text.String()
 	d := define.FindStringSubmatchIndex(src)
-	e := extend.FindStringIndex(src)
+	// Append structures use "extend type <base> with <name>": compare match
+	// position against "define structure" so the earliest declaration wins.
+	if kind == ObjectTypeStructure {
+		if m := struExtend.FindStringSubmatchIndex(src); m != nil && (d == nil || m[0] < d[0]) {
+			got := strings.ToUpper(src[m[2]:m[3]])
+			if got != name {
+				return fmt.Errorf("%s is named for %s %s but its definition names %s; it was not deployed under either name: rename the file or fix the definition", base, kind, name, got)
+			}
+			return nil
+		}
+	}
+	var e []int
+	if extend != nil {
+		e = extend.FindStringIndex(src)
+	}
 	if e != nil && (d == nil || e[0] < d[0]) {
 		return nil
 	}
 	if d == nil {
 		return fmt.Errorf("could not find the definition in %s: expected %s", base, want)
 	}
-	got := strings.ToUpper(src[d[2]:d[3]])
+	if kind == ObjectTypeDDLX {
+		return nil
+	}
+	nameStart, nameEnd := d[2], d[3]
+	if kind == ObjectTypeDDLS {
+		// Group 1 is the kind keywords ("view ", "root view entity ", ...),
+		// group 2 is the declared entity name.
+		kindTokens := src[d[2]:d[3]]
+		nameStart, nameEnd = d[4], d[5]
+		got := strings.ToUpper(src[nameStart:nameEnd])
+		if ddlKeywords[got] {
+			return fmt.Errorf("could not find the name in the definition of %s: expected %s", base, want)
+		}
+		if hasSQLViewName && isClassicDDLSKind(kindTokens) {
+			return nil
+		}
+		if got != name {
+			return fmt.Errorf("%s is named for %s %s but its definition names %s; it was not deployed under either name: rename the file or fix the definition", base, kind, name, got)
+		}
+		return nil
+	}
+	got := strings.ToUpper(src[nameStart:nameEnd])
 	if ddlKeywords[got] {
 		// define root view entity with nothing after it: no name to compare.
 		return fmt.Errorf("could not find the name in the definition of %s: expected %s", base, want)
@@ -291,8 +363,8 @@ func checkSourceDefinition(filePath string, kind CreatableObjectType, name strin
 
 // ddlKeywords are the words between define and the name in a CDS definition.
 var ddlKeywords = map[string]bool{
-	"ROOT": true, "VIEW": true, "ENTITY": true, "TABLE": true, "FUNCTION": true, "ABSTRACT": true,
-	"CUSTOM": true, "HIERARCHY": true, "TRANSIENT": true, "EXTERNAL": true, "BEHAVIOR": true, "FOR": true, "SERVICE": true,
+	"ROOT": true, "VIEW": true, "ENTITY": true, "TABLE": true, "STRUCTURE": true, "ROLE": true, "ASPECT": true, "ACCESSPOLICY": true,
+	"FUNCTION": true, "ABSTRACT": true, "CUSTOM": true, "HIERARCHY": true, "TRANSIENT": true, "EXTERNAL": true, "BEHAVIOR": true, "FOR": true, "SERVICE": true,
 }
 
 // stripDDLComments removes // and -- line comments and /* */ block comments

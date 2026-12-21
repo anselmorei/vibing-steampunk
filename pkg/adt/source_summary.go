@@ -94,7 +94,7 @@ func SummarizeSource(objectType, name string, opts *GetSourceOptions, readURI, s
 	if opts == nil {
 		opts = &GetSourceOptions{}
 	}
-	objectType = strings.ToUpper(strings.TrimSpace(objectType))
+	objectType = normalizeSourceObjectType(objectType)
 	name = strings.ToUpper(strings.TrimSpace(name))
 	s := SourceSummary{
 		ObjectType: objectType,
@@ -128,7 +128,7 @@ func guardedWriteRefusal(objectType string, opts *GetSourceOptions) string {
 		return "no sourceHash: WriteSource does not accept expected_source_hash for a function module"
 	}
 	switch objectType {
-	case "PROG", "CLAS", "INTF", "INCL", "DDLS", "DDLX", "BDEF", "SRVD":
+	case "PROG", "CLAS", "INTF", "INCL", "DDLS", "DDLX", "DCLS", "BDEF", "SRVD", "TABL", "STRU", "STRUCT":
 		return ""
 	}
 	return "no sourceHash: WriteSource does not write " + objectType + " as source"
@@ -141,7 +141,7 @@ func SourceReadURI(objectType, name string, opts *GetSourceOptions) string {
 		opts = &GetSourceOptions{}
 	}
 	n := url.PathEscape(strings.ToUpper(name))
-	switch strings.ToUpper(objectType) {
+	switch normalizeSourceObjectType(objectType) {
 	case "PROG":
 		return "/sap/bc/adt/programs/programs/" + n + "/source/main"
 	case "CLAS":
@@ -158,10 +158,16 @@ func SourceReadURI(objectType, name string, opts *GetSourceOptions) string {
 		return "/sap/bc/adt/functions/groups/" + url.PathEscape(strings.ToUpper(opts.Parent)) + "/fmodules/" + n + "/source/main"
 	case "INCL":
 		return "/sap/bc/adt/programs/includes/" + n + "/source/main"
+	case "DCLS":
+		return GetSourceURL(ObjectTypeDCLS, name, "")
 	case "DDLX":
 		return GetSourceURL(ObjectTypeDDLX, name, "")
 	case "DDLS":
 		return "/sap/bc/adt/ddic/ddl/sources/" + n + "/source/main"
+	case "TABL":
+		return GetSourceURL(ObjectTypeTable, name, "")
+	case "STRU", "STRUCT":
+		return GetSourceURL(ObjectTypeStructure, name, "")
 	case "VIEW":
 		return "/sap/bc/adt/ddic/views/" + n + "/source/main"
 	case "BDEF":

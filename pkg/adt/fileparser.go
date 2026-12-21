@@ -169,7 +169,15 @@ func ParseABAPFile(filePath string) (*ABAPFileInfo, error) {
 		if info.ObjectName, err = funcFileModuleName(baseName); err == nil {
 			err = checkFunctionStatement(filePath, info.ObjectName)
 		}
-	// RAP object types (ABAPGit-compatible extensions)
+	// RAP / CDS / DDIC DDL object types (ABAPGit-compatible extensions)
+	case hasSuffix(".dcls.asdcls"):
+		if err = typed(ObjectTypeDCLS, ".dcls.asdcls"); err == nil {
+			err = checkSourceDefinition(filePath, ObjectTypeDCLS, info.ObjectName)
+		}
+	case hasSuffix(".ddlx.asddlxs"):
+		if err = typed(ObjectTypeDDLX, ".ddlx.asddlxs"); err == nil {
+			err = checkSourceDefinition(filePath, ObjectTypeDDLX, info.ObjectName)
+		}
 	case hasSuffix(".ddls.asddls"):
 		if err = typed(ObjectTypeDDLS, ".ddls.asddls"); err == nil {
 			err = checkSourceDefinition(filePath, ObjectTypeDDLS, info.ObjectName)
@@ -182,16 +190,39 @@ func ParseABAPFile(filePath string) (*ABAPFileInfo, error) {
 		if err = typed(ObjectTypeSRVD, ".srvd.srvdsrv"); err == nil {
 			err = checkSourceDefinition(filePath, ObjectTypeSRVD, info.ObjectName)
 		}
+	case hasSuffix(".tabl.astablds"):
+		if err = typed(ObjectTypeTable, ".tabl.astablds"); err == nil {
+			err = checkSourceDefinition(filePath, ObjectTypeTable, info.ObjectName)
+		}
+	case hasSuffix(".astablds"):
+		if err = typed(ObjectTypeTable, ".astablds"); err == nil {
+			err = checkSourceDefinition(filePath, ObjectTypeTable, info.ObjectName)
+		}
+	case hasSuffix(".stru.asstruds"):
+		if err = typed(ObjectTypeStructure, ".stru.asstruds"); err == nil {
+			err = checkSourceDefinition(filePath, ObjectTypeStructure, info.ObjectName)
+		}
+	case hasSuffix(".asstruds"):
+		if err = typed(ObjectTypeStructure, ".asstruds"); err == nil {
+			err = checkSourceDefinition(filePath, ObjectTypeStructure, info.ObjectName)
+		}
 	default:
 		if group, member, ok := fugrMember(baseName); ok {
 			// abapGit's own name for a function module:
-			// {group}.fugr.{module}.abap. The group's other includes share
-			// the pattern, so the content decides, and must agree.
+			// {group}.fugr.{module}.abap. The content decides first so a
+			// genuine FM whose name happens to match L<fg>* is never rejected;
+			// group includes (L<fg>* / SAPL<fg>) fail cleanly with the group named.
 			kind, name, err := detectTypeFromContent(filePath)
 			if err != nil {
+				if isFunctionGroupIncludeName(group, member) {
+					return nil, fmt.Errorf("%s is an include of function group %s (%s): a function group's own includes cannot be deployed one file at a time (a function module file starts with FUNCTION)", baseName, group, member)
+				}
 				return nil, err
 			}
 			if kind != ObjectTypeFunctionMod {
+				if isFunctionGroupIncludeName(group, member) {
+					return nil, fmt.Errorf("%s is an include of function group %s (%s): a function group's own includes cannot be deployed one file at a time (a function module file starts with FUNCTION)", baseName, group, member)
+				}
 				return nil, fmt.Errorf("%s is part of function group %s but does not open with a FUNCTION statement: a function group's own includes cannot be deployed one file at a time (a function module file starts with FUNCTION)", baseName, group)
 			}
 			if name != member {
@@ -203,7 +234,7 @@ func ParseABAPFile(filePath string) (*ABAPFileInfo, error) {
 			break
 		}
 		if !hasSuffix(".abap") {
-			return nil, fmt.Errorf("unsupported file extension: %s (expected .clas.abap, .clas.testclasses.abap, .clas.locals_def.abap, .clas.locals_imp.abap, .prog.abap, .incl.abap, .intf.abap, .fugr.abap, {group}.fugr.{module}.abap, .func.abap, .ddls.asddls, .bdef.asbdef, or .srvd.srvdsrv)", filepath.Ext(baseName))
+			return nil, fmt.Errorf("unsupported file extension: %s (expected .clas.abap, .clas.testclasses.abap, .clas.locals_def.abap, .clas.locals_imp.abap, .prog.abap, .incl.abap, .intf.abap, .fugr.abap, {group}.fugr.{module}.abap, .func.abap, .ddls.asddls, .dcls.asdcls, .ddlx.asddlxs, .bdef.asbdef, .srvd.srvdsrv, .tabl.astablds, or .stru.asstruds)", filepath.Ext(baseName))
 		}
 		// Generic .abap: typed from the first statement. This used to call
 		// back into ParseABAPFile on the same path, which landed here again,
@@ -250,6 +281,10 @@ func ParseABAPFile(filePath string) (*ABAPFileInfo, error) {
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	lineNum := 0
 	inComment := false
+	isDDLType := isDDLSourceObjectType(info.ObjectType)
+	inDDLBlockComment := false
+	pastDDLHeader := false
+	var slashCommentDesc string
 
 	for scanner.Scan() && lineNum < 200 { // Scan first 200 lines
 		line := scanner.Text()
@@ -267,9 +302,44 @@ func ParseABAPFile(filePath string) (*ABAPFileInfo, error) {
 			}
 		}
 
-		// Parse description from header comments
 		trimmed := strings.TrimSpace(line)
-		if info.Description == "" {
+
+		// For CDS / DDIC DDL files, prefer object-level @EndUserText.label
+		// above the define/annotate/extend statement over // header comments.
+		// Never match commented-out labels or field-level annotations inside { ... }.
+		if isDDLType && info.Description == "" && !pastDDLHeader {
+			codeLine := strings.TrimSpace(stripDDLComments(trimmed, &inDDLBlockComment))
+			if codeLine == "" {
+				// Pure comment or blank line; capture // header comment if present.
+				if slashCommentDesc == "" && strings.HasPrefix(trimmed, "//") {
+					comment := strings.TrimSpace(strings.TrimPrefix(trimmed, "//"))
+					if comment != "" && !headerTitleLine.MatchString(comment) &&
+						!strings.HasPrefix(comment, "@") &&
+						!strings.HasPrefix(comment, "-") &&
+						!strings.HasPrefix(comment, "=") &&
+						!strings.HasPrefix(comment, "*") &&
+						!headerMetaCommentRe.MatchString(comment) &&
+						len(comment) <= 60 {
+						slashCommentDesc = comment
+					}
+				}
+			} else if strings.HasPrefix(codeLine, "@") {
+				if m := endUserTextLabelRe.FindStringSubmatch(codeLine); m != nil {
+					label := strings.TrimSpace(strings.ReplaceAll(m[1], "''", "'"))
+					if label != "" {
+						info.Description = label
+					}
+				}
+			} else {
+				// Reached the DDL body (define / annotate / extend / {): stop
+				// scanning for object-level header descriptions so field-level
+				// @EndUserText.label annotations are never stolen.
+				pastDDLHeader = true
+			}
+		}
+
+		// Parse description from ABAP header comments
+		if !isDDLType && info.Description == "" {
 			if strings.HasPrefix(trimmed, "*") || strings.HasPrefix(trimmed, "\"") {
 				comment := strings.TrimPrefix(trimmed, "*")
 				comment = strings.TrimPrefix(comment, "\"")
@@ -303,12 +373,47 @@ func ParseABAPFile(filePath string) (*ABAPFileInfo, error) {
 		return nil, fmt.Errorf("reading file: %w", err)
 	}
 
+	if info.Description == "" && slashCommentDesc != "" {
+		info.Description = slashCommentDesc
+	}
+
 	// Provide default description if none found
 	if info.Description == "" {
 		info.Description = fmt.Sprintf("Generated from %s", filepath.Base(filePath))
 	}
 
 	return info, nil
+}
+
+var (
+	endUserTextLabelRe  = regexp.MustCompile(`(?i)@EndUserText\.label\s*:\s*'((?:''|[^'])*)'`)
+	headerMetaCommentRe = regexp.MustCompile(`(?i)\b(author|date)\s*:`)
+)
+
+func isDDLSourceObjectType(t CreatableObjectType) bool {
+	switch t {
+	case ObjectTypeDDLS, ObjectTypeDCLS, ObjectTypeDDLX, ObjectTypeBDEF, ObjectTypeSRVD, ObjectTypeTable, ObjectTypeStructure:
+		return true
+	}
+	return false
+}
+
+// isFunctionGroupIncludeName reports whether member is a standard SAP include
+// name of function group (SAPL<fg> or L<fg>*), accounting for an optional /NS/.
+func isFunctionGroupIncludeName(group, member string) bool {
+	group = strings.ToUpper(group)
+	member = strings.ToUpper(member)
+	ns, bare := "", group
+	if strings.HasPrefix(group, "/") {
+		if end := strings.Index(group[1:], "/"); end >= 0 {
+			ns = group[:end+2]
+			bare = group[end+2:]
+		}
+	}
+	if bare == "" {
+		return false
+	}
+	return member == ns+"SAPL"+bare || strings.HasPrefix(member, ns+"L"+bare)
 }
 
 // nameFromFileStem turns a file stem into an object name: uppercased, with

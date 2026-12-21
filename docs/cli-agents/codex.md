@@ -295,7 +295,7 @@ VSP exposes different tool sets depending on the mode:
 
 | Mode | Tools | Use Case |
 |------|-------|----------|
-| `focused` | 101 | Default. Core ABAP development tools. Best for most testing. |
+| `focused` | 103 | Default. Core ABAP development tools. Best for most testing. |
 | `expert` | 152 | All tools including AMDP debugger, UI5, gCTS, i18n, advanced features. |
 
 Set via `SAP_MODE` environment variable in the MCP config.

@@ -606,15 +606,21 @@ type ActivationFailed struct {
 // Lower number = activate first (interfaces before classes, etc.)
 func objectTypePriority(objType string) int {
 	priorities := map[string]int{
-		"DOMA/DD": 1, // Domains first
-		"DTEL/DE": 2, // Data elements
-		"TABL/DT": 3, // Tables/structures
-		"TTYP/TT": 4, // Table types
-		"INTF/OI": 5, // Interfaces before classes
-		"CLAS/OC": 6, // Classes
-		"FUGR/F":  7, // Function groups
-		"PROG/P":  8, // Programs
-		"DDLS/DF": 9, // CDS views
+		"DOMA/DD":  1,  // Domains first
+		"DTEL/DE":  2,  // Data elements
+		"TABL/DS":  3,  // Structures
+		"TABL/DT":  4,  // Tables
+		"TTYP/TT":  5,  // Table types
+		"INTF/OI":  6,  // Interfaces before classes
+		"CLAS/OC":  7,  // Classes
+		"FUGR/F":   8,  // Function groups
+		"PROG/P":   9,  // Programs
+		"DDLS/DF":  10, // CDS views
+		"DCLS/DL":  11, // CDS access controls
+		"DDLX/EX":  12, // CDS metadata extensions
+		"BDEF/BDO": 13, // Behavior definitions
+		"SRVD/SRV": 14, // Service definitions
+		"SRVB/SVB": 15, // Service bindings
 	}
 	if p, ok := priorities[objType]; ok {
 		return p

@@ -19,7 +19,7 @@ func messageClassCreateBody(opts CreateObjectOptions, typeInfo objectTypeInfo, r
   adtcore:type="%s"
   adtcore:language="%s"
   adtcore:masterLanguage="%s"
-  adtcore:responsible="%s">
+  adtcore:responsible="%s"%s>
   <adtcore:packageRef adtcore:name="%s"/>
 </%s>`,
 		typeInfo.rootName, typeInfo.namespace,
@@ -28,6 +28,7 @@ func messageClassCreateBody(opts CreateObjectOptions, typeInfo objectTypeInfo, r
 		escapeXML(string(opts.ObjectType)),
 		escapeXML(lang), escapeXML(lang),
 		escapeXML(responsible),
+		abapLanguageVersionAttr(opts.AbapLanguageVersion),
 		escapeXML(strings.ToUpper(opts.PackageName)),
 		typeInfo.rootName)
 }

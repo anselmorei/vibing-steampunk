@@ -218,9 +218,9 @@ var readOnlyClasses = map[string]surfaceClass{
 
 	// --- SAP(): clsRead, query, search, grep ---
 	"SAP read PROG": clsRead, "SAP read CLAS": clsRead, "SAP read INTF": clsRead, "SAP read FUNC": clsRead,
-	"SAP read FUGR": clsRead, "SAP read INCL": clsRead, "SAP read DDLS": clsRead, "SAP read DDLX": clsRead, "SAP read BDEF": clsRead,
+	"SAP read FUGR": clsRead, "SAP read INCL": clsRead, "SAP read DDLS": clsRead, "SAP read DDLX": clsRead, "SAP read DCLS": clsRead, "SAP read BDEF": clsRead,
 	"SAP read SRVD": clsRead, "SAP read SRVB": clsRead, "SAP read MSAG": clsRead, "SAP read VIEW": clsRead,
-	"SAP read ENHO": clsRead, "SAP read TABL": clsRead, "SAP read DEVC": clsRead, "SAP read DEVC inventory": clsRead, "SAP read IDOC": clsRead,
+	"SAP read ENHO": clsRead, "SAP read TABL": clsRead, "SAP read STRU": clsRead, "SAP read DEVC": clsRead, "SAP read DEVC inventory": clsRead, "SAP read IDOC": clsRead,
 	"SAP read TRAN": clsRead, "SAP read TYPE_INFO": clsRead, "SAP read STRUCT": clsRead,
 	"SAP read CDS_DEPS": clsRead, "SAP read CDS_IMPACT": clsRead, "SAP read CDS_ELEMENTS": clsRead,
 	"SAP read TABL_CONTENTS": clsRead, "SAP read CHECK_RUN": clsRead, "SAP read API_STATE": clsRead,
@@ -241,8 +241,8 @@ var readOnlyClasses = map[string]surfaceClass{
 
 	// --- SAP(): edit ---
 	"SAP edit PROG": clsMutate, "SAP edit CLAS": clsMutate, "SAP edit INTF": clsMutate, "SAP edit FUNC": clsMutate,
-	"SAP edit INCL": clsMutate, "SAP edit DDLS": clsMutate, "SAP edit DDLX": clsMutate, "SAP edit BDEF": clsMutate, "SAP edit SRVD": clsMutate,
-	"SAP edit MSAG": clsMutate, "SAP edit TABL": clsMutate,
+	"SAP edit INCL": clsMutate, "SAP edit DDLS": clsMutate, "SAP edit DDLX": clsMutate, "SAP edit DCLS": clsMutate, "SAP edit BDEF": clsMutate, "SAP edit SRVD": clsMutate,
+	"SAP edit MSAG": clsMutate, "SAP edit TABL": clsMutate, "SAP edit STRU": clsMutate, "SAP edit STRUCT": clsMutate,
 	"SAP edit EDITSOURCE":              clsMutate,
 	"SAP edit LOCK":                    clsMutate,
 	"SAP edit UNLOCK":                  clsRead,
@@ -277,7 +277,7 @@ var readOnlyClasses = map[string]surfaceClass{
 	// --- SAP(): create, delete ---
 	"SAP create OBJECT": clsMutate, "SAP create DEVC": clsMutate, "SAP create TABL": clsMutate,
 	"SAP create CLONE": clsMutate, "SAP create ENHO": clsMutate, "SAP create BADI_IMPL": clsMutate,
-	"SAP create DOMA": clsMutate, "SAP create DTEL": clsMutate, "SAP create STRUCT": clsMutate,
+	"SAP create DOMA": clsMutate, "SAP create DTEL": clsMutate, "SAP create STRU": clsMutate, "SAP create STRUCT": clsMutate,
 	"SAP create APPEND": clsMutate, "SAP create CLAS_TEST_INCLUDE": clsMutate, "SAP create PROGRAM": clsMutate,
 	"SAP create CLASS_WITH_TESTS": clsMutate, "SAP create UI5_APP": clsMutate,
 	"SAP create TRACE_REQUEST": clsMutate,
@@ -538,9 +538,9 @@ func actionCases() []actionCase {
 		// read
 		srcRead("PROG", "ZDEMO_REPORT"), srcRead("CLAS", "ZCL_DEMO"), srcRead("INTF", "ZIF_DEMO"),
 		srcRead("FUNC", "Z_DEMO_FM"), srcRead("FUGR", "ZDEMO_FG"), srcRead("INCL", "ZDEMO_INCL"),
-		srcRead("DDLS", "ZDEMO_DDLS"), srcRead("DDLX", "ZDEMO_DDLX"), srcRead("BDEF", "ZDEMO_BDEF"), srcRead("SRVD", "ZDEMO_SRV"),
+		srcRead("DDLS", "ZDEMO_DDLS"), srcRead("DDLX", "ZDEMO_DDLX"), srcRead("DCLS", "ZDEMO_DCLS"), srcRead("BDEF", "ZDEMO_BDEF"), srcRead("SRVD", "ZDEMO_SRV"),
 		srcRead("SRVB", "ZDEMO_SRVB"), srcRead("MSAG", "ZDEMO_MSG"), srcRead("VIEW", "ZDEMO_VIEW"),
-		srcRead("ENHO", "ZDEMO_ENHO"), srcRead("TABL", "ZDEMO_TAB"), srcRead("DEVC", "$TMP"),
+		srcRead("ENHO", "ZDEMO_ENHO"), srcRead("TABL", "ZDEMO_TAB"), srcRead("STRU", "ZDEMO_STR"), srcRead("DEVC", "$TMP"),
 		srcRead("IDOC", "0000000000000001"), srcRead("TRAN", "ZDEMO_TCODE"), srcRead("TYPE_INFO", "ZDEMO_TYPE"),
 		srcRead("STRUCT", "ZDEMO_TAB"), srcRead("CDS_DEPS", "ZDEMO_DDLS"), srcRead("CDS_IMPACT", "ZDEMO_DDLS"),
 		srcRead("CDS_ELEMENTS", "ZDEMO_DDLS"), srcRead("TABL_CONTENTS", "T000"), srcRead("CHECK_RUN", "ZDEMO_RUN"),
@@ -575,8 +575,8 @@ func actionCases() []actionCase {
 		// edit
 		srcEdit("PROG", "ZDEMO_REPORT"), srcEdit("CLAS", "ZCL_DEMO"), srcEdit("INTF", "ZIF_DEMO"),
 		srcEdit("FUNC", "Z_DEMO_FM"), srcEdit("INCL", "ZDEMO_INCL"), srcEdit("DDLS", "ZDEMO_DDLS"), srcEdit("DDLX", "ZDEMO_DDLX"),
-		srcEdit("BDEF", "ZDEMO_BDEF"), srcEdit("SRVD", "ZDEMO_SRV"), srcEdit("MSAG", "ZDEMO_MSG"),
-		srcEdit("TABL", "ZDEMO_TAB"),
+		srcEdit("DCLS", "ZDEMO_DCLS"), srcEdit("BDEF", "ZDEMO_BDEF"), srcEdit("SRVD", "ZDEMO_SRV"), srcEdit("MSAG", "ZDEMO_MSG"),
+		srcEdit("TABL", "ZDEMO_TAB"), srcEdit("STRU", "ZDEMO_STR"), srcEdit("STRUCT", "ZDEMO_STR"),
 		{Name: "SAP edit EDITSOURCE", Action: "edit", Target: "EDITSOURCE", Like: "EditSource"},
 		{Name: "SAP edit LOCK", Action: "edit", Target: "LOCK", Like: "LockObject"},
 		{Name: "SAP edit UNLOCK", Action: "edit", Target: "UNLOCK", Like: "UnlockObject"},
@@ -623,6 +623,7 @@ func actionCases() []actionCase {
 			"badi", "ZDEMO_BADI", "implementation", "ZDEMO_IMPL", "class", "ZCL_DEMO", "package", "$TMP", "description", "Demo")},
 		{Name: "SAP create DOMA", Action: "create", Target: "DOMA ZDEMO_DOMA", Exact: true, Params: kv("description", "Demo", "package", "$TMP", "data_type", "CHAR", "length", 10.0)},
 		{Name: "SAP create DTEL", Action: "create", Target: "DTEL ZDEMO_DTEL", Exact: true, Params: kv("description", "Demo", "package", "$TMP", "domain", "ZDEMO_DOMA")},
+		{Name: "SAP create STRU", Action: "create", Target: "STRU ZDEMO_STR", Exact: true, Params: kv("description", "Demo", "package", "$TMP", "source", "define structure zdemo_str { id : abap.char(10); }")},
 		{Name: "SAP create STRUCT", Action: "create", Target: "STRUCT ZDEMO_STRUCT", Exact: true, Params: kv("description", "Demo", "package", "$TMP", "source", "@EndUserText.label : 'Demo'\ndefine structure zdemo_struct { field : abap.char(10); }")},
 		{Name: "SAP create APPEND", Action: "create", Target: "APPEND ZDEMO_APPEND", Exact: true, Params: kv("description", "Demo", "package", "$TMP", "source", "@EndUserText.label : 'Demo'\nextend type zdemo_tab with zdemo_append { zzfield : abap.char(10); }")},
 		{Name: "SAP create CLAS_TEST_INCLUDE", Action: "create", Target: "CLAS_TEST_INCLUDE", Like: "CreateTestInclude"},
@@ -769,9 +770,13 @@ var packageGated = map[string]string{
 	"tool WriteSource":              "",
 	"SAP edit PROG":                 "",
 	"SAP edit DDLX":                 "",
+	"SAP edit DCLS":                 "",
+	"SAP edit TABL":                 "",
+	"SAP edit STRU":                 "",
 	"SAP edit type=set_description": "",
 	"SAP create DOMA":               "",
 	"SAP create DTEL":               "",
+	"SAP create STRU":               "",
 	"SAP create STRUCT":             "",
 	"SAP create BADI_IMPL":          "",
 	"SAP i18n op=texts_set":         "",
@@ -785,8 +790,8 @@ var packageGated = map[string]string{
 	"tool ActivateMultiple":        gapActivationPackage,
 	"tool CreateIAMApp":            gapActivationPackage + "; an IAM object that already exists goes straight to activation",
 	"tool LockObject":              "a MODIFY lock is checked as an operation but not against --allowed-packages; the write it precedes is",
-	"tool PublishServiceBinding":   "publishing a service binding is checked as an update (#283) but not against --allowed-packages: the binding's package needs a lookup",
-	"tool UnpublishServiceBinding": "unpublishing a service binding is checked as an update (#283) but not against --allowed-packages: the binding's package needs a lookup",
+	"tool PublishServiceBinding":   "",
+	"tool UnpublishServiceBinding": "",
 	"tool SetTextElements":         "writes a program's texts through ZADT_VSP; refused under --read-only (#283), not checked against --allowed-packages: the program's package needs a lookup",
 }
 

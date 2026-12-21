@@ -10,22 +10,34 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
+func withServiceName(params map[string]any, objectName string) map[string]any {
+	if objectName == "" || getStringParam(params, "service_name") != "" {
+		return params
+	}
+	out := make(map[string]any, len(params)+1)
+	for k, v := range params {
+		out[k] = v
+	}
+	out["service_name"] = objectName
+	return out
+}
+
 // routeServiceBindingAction routes "edit" with type=publish_service|unpublish_service.
 func (s *Server) routeServiceBindingAction(ctx context.Context, action, objectType, objectName string, params map[string]any) (*mcp.CallToolResult, bool, error) {
 	if action == "edit" {
 		switch objectType {
 		case "PUBLISH_SERVICE":
-			return s.callHandler(ctx, s.handlePublishServiceBinding, params)
+			return s.callHandler(ctx, s.handlePublishServiceBinding, withServiceName(params, objectName))
 		case "UNPUBLISH_SERVICE":
-			return s.callHandler(ctx, s.handleUnpublishServiceBinding, params)
+			return s.callHandler(ctx, s.handleUnpublishServiceBinding, withServiceName(params, objectName))
 		}
 		// Also check params.type
 		editType := getStringParam(params, "type")
 		switch editType {
 		case "publish_service":
-			return s.callHandler(ctx, s.handlePublishServiceBinding, params)
+			return s.callHandler(ctx, s.handlePublishServiceBinding, withServiceName(params, objectName))
 		case "unpublish_service":
-			return s.callHandler(ctx, s.handleUnpublishServiceBinding, params)
+			return s.callHandler(ctx, s.handleUnpublishServiceBinding, withServiceName(params, objectName))
 		}
 	}
 	return nil, false, nil

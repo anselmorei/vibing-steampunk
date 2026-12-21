@@ -856,11 +856,19 @@
         "idempotentHint": false,
         "openWorldHint": true
       },
-      "description": "Create a new ABAP object. Supports: PROG/P (program), CLAS/OC (class), INTF/OI (interface), PROG/I (include), FUGR/F (function group), FUGR/FF (function module), DEVC/K (package), DDLS/DF (CDS view), BDEF/BDO (behavior definition), SRVD/SRV (service definition), SRVB/SVB (service binding), MSAG/N (message class)",
+      "description": "Create a new ABAP object. Supports: PROG/P (program), CLAS/OC (class), INTF/OI (interface), PROG/I (include), FUGR/F (function group), FUGR/FF (function module), DEVC/K (package), DDLS/DF (CDS view), DCLS/DL or DCLS (CDS access control), DDLX/EX or DDLX (CDS metadata extension), TABL/DT or TABL (DDIC table), TABL/DS or STRU (DDIC structure), BDEF/BDO (behavior definition), SRVD/SRV (service definition), SRVB/SVB (service binding), MSAG/N (message class)",
       "inputSchema": {
         "properties": {
+          "abap_language_version": {
+            "description": "Optional ABAP language version (e.g., '5' for ABAP for Cloud Development, '2' for Key User). Omit to inherit from package TDEVC.",
+            "type": "string"
+          },
           "binding_category": {
             "description": "For SRVB: '0' = UI (User Interface), '1' = A2X (Web API). Default: '0' (UI). Values follow SAP domain SRVB_BND_CATEGORY.",
+            "type": "string"
+          },
+          "binding_type": {
+            "description": "For SRVB: binding protocol type (default: 'ODATA')",
             "type": "string"
           },
           "binding_version": {
@@ -885,7 +893,7 @@
             "type": "string"
           },
           "object_type": {
-            "description": "Object type: PROG/P, CLAS/OC, INTF/OI, PROG/I, FUGR/F, FUGR/FF, DEVC/K, DDLS/DF, BDEF/BDO, SRVD/SRV, SRVB/SVB, MSAG/N",
+            "description": "Object type: PROG/P, CLAS/OC, INTF/OI, PROG/I, FUGR/F, FUGR/FF, DEVC/K, DDLS/DF, DCLS/DL (or DCLS), DDLX/EX (or DDLX), TABL/DT (or TABL), TABL/DS (or STRU), BDEF/BDO, SRVD/SRV, SRVB/SVB, MSAG/N",
             "type": "string"
           },
           "package_name": {
@@ -936,6 +944,10 @@
       "description": "Create a new ABAP package. Local packages ($*) work by default. Transportable packages require --enable-transports flag and transport parameter.",
       "inputSchema": {
         "properties": {
+          "abap_language_version": {
+            "description": "Optional ABAP language version (e.g., '5' for ABAP for Cloud Development, '2' for Key User). Omit to inherit default.",
+            "type": "string"
+          },
           "description": {
             "description": "Package description",
             "type": "string"
@@ -975,12 +987,20 @@
         "idempotentHint": false,
         "openWorldHint": true
       },
-      "description": "Create a DDIC transparent table from a simple JSON definition. Handles full workflow: create → set source → activate. Supports common ABAP types: CHAR, NUMC, INT4, DEC, STRING, TIMESTAMPL, UUID, etc.",
+      "description": "Create a DDIC transparent or RAP draft table from either a JSON field definition ('fields') or raw ADT DDL source ('ddl_source'). Handles full workflow: create → dbsettings → set source → activate. Supports common ABAP types: CHAR, NUMC, INT4, DEC, STRING, TIMESTAMPL, UUID, etc., as well as raw RAP draft DDL with '%admin : include sych_bdl_draft_admin_inc;'.",
       "inputSchema": {
         "properties": {
+          "abap_language_version": {
+            "description": "Optional ABAP language version (e.g., '5' for ABAP for Cloud Development, '2' for Key User). Omit to inherit from package TDEVC.",
+            "type": "string"
+          },
           "client_dependent": {
             "description": "Left out: add a key field CLIENT (abap.clnt) in front, unless the first key field has client type MANDT/CLIENT/CLNT/abap.clnt. A first key field NAMED MANDT or CLIENT typed with another data element (e.g. SYMANDT, ZMANDT) is refused unless this is true, which uses that field as the client field as is (false is refused: SAP may see a client field there). Named MANDT/CLIENT with a built-in type (CHAR3, INT4) is refused unless this is false, since SAP would make the table client-independent. true: client-dependent, same rules. false: client-independent table, no client field is added.",
             "type": "boolean"
+          },
+          "ddl_source": {
+            "description": "Raw ADT DDL source (alternative to fields), e.g. '@EndUserText.label : ... define table z... { ... }', including RAP draft tables with '%admin : include sych_bdl_draft_admin_inc;'.",
+            "type": "string"
           },
           "delivery_class": {
             "description": "Delivery class: A=Application (default), C=Customizing, L=Temporary",
@@ -991,7 +1011,7 @@
             "type": "string"
           },
           "fields": {
-            "description": "JSON array of fields: [{\"name\":\"ID\",\"type\":\"CHAR32\",\"key\":true},{\"name\":\"VALUE\",\"type\":\"STRING\",\"notNull\":true}]. Attributes: name, type, length, decimals, description, key, notNull; any other attribute is refused. Attribute names are case-insensitive. Types: CHAR/CHARnn, NUMC/NUMCnn, INT4, DEC, STRING, TIMESTAMPL, UUID, DATS, TIMS, MANDT/CLIENT/CLNT/abap.clnt (client types), or data element name. Client field: a first key field of client type (MANDT, CLIENT, CLNT or abap.clnt) is the client field; without one, a 'key client : abap.clnt' field is put in front (see client_dependent). Non-key client-typed data columns (e.g. SRC_CLIENT) are allowed; a client-typed key field after the first is refused.",
+            "description": "JSON array of fields (alternative to ddl_source): [{\"name\":\"ID\",\"type\":\"CHAR32\",\"key\":true},{\"name\":\"VALUE\",\"type\":\"STRING\",\"notNull\":true}]. Attributes: name, type, length, decimals, description, key, notNull; any other attribute is refused. Attribute names are case-insensitive. Types: CHAR/CHARnn, NUMC/NUMCnn, INT4, DEC, STRING, TIMESTAMPL, UUID, DATS, TIMS, MANDT/CLIENT/CLNT/abap.clnt (client types), or data element name. Client field: a first key field of client type (MANDT, CLIENT, CLNT or abap.clnt) is the client field; without one, a 'key client : abap.clnt' field is put in front (see client_dependent). Non-key client-typed data columns (e.g. SRC_CLIENT) are allowed; a client-typed key field after the first is refused.",
             "type": "string"
           },
           "name": {
@@ -1009,8 +1029,7 @@
         },
         "required": [
           "name",
-          "description",
-          "fields"
+          "description"
         ],
         "type": "object"
       },
@@ -1460,7 +1479,7 @@
         "idempotentHint": false,
         "openWorldHint": true
       },
-      "description": "✅ RECOMMENDED - Smart deploy from file: auto-detects if object exists and creates/updates accordingly. Solves token limit problem for large generated files (ML models, 3948+ lines). Example: DeployFromFile(file_path=\"/path/to/zcl_ml_iris.clas.abap\", package_name=\"$ZAML_IRIS\") deploys any size file. Workflow: Parse → Check existence → Create or Update → Lock → SyntaxCheck → Write → Unlock → Activate. Supports .clas.abap (and its .clas.testclasses/.locals_def/.locals_imp/.macros.abap includes), .prog.abap, .incl.abap, .intf.abap, .fugr.abap, function modules as {group}.fugr.{module}.abap (abapGit) or {group}.fugr.{module}.func.abap, and the RAP suffixes. A typed file deploys to the object in its file name (# for /), never the one in its content; a file whose main statement names another object is refused. A .prog.abap whose sibling .prog.xml says SUBC I is that include. A plain {name}.abap is typed from its first statement only when that statement names {name}; otherwise it is refused (or read as an include when no REPORT/CLASS/INTERFACE/FUNCTION statement opens it). Use this for all file-based deployments.",
+      "description": "✅ RECOMMENDED - Smart deploy from file: auto-detects if object exists and creates/updates accordingly. Solves token limit problem for large generated files (ML models, 3948+ lines). Example: DeployFromFile(file_path=\"/path/to/zcl_ml_iris.clas.abap\", package_name=\"$ZAML_IRIS\") deploys any size file. Workflow: Parse → Check existence → Create or Update → Lock → SyntaxCheck → Write → Unlock → Activate. Supports .clas.abap (and its .clas.testclasses/.locals_def/.locals_imp/.macros.abap includes), .prog.abap, .incl.abap, .intf.abap, .fugr.abap, function modules as {group}.fugr.{module}.abap (abapGit) or {group}.fugr.{module}.func.abap, RAP/CDS suffixes (.ddls.asddls, .dcls.asdcls, .ddlx.asddlxs, .bdef.asbdef, .srvd.srvdsrv), and DDIC DDL suffixes (.tabl.astablds, .stru.asstruds). A typed file deploys to the object in its file name (# for /), never the one in its content; a file whose main statement names another object is refused. A .prog.abap whose sibling .prog.xml says SUBC I is that include. A plain {name}.abap is typed from its first statement only when that statement names {name}; otherwise it is refused (or read as an include when no REPORT/CLASS/INTERFACE/FUNCTION statement opens it). Use this for all file-based deployments.",
       "inputSchema": {
         "properties": {
           "description": {
@@ -1660,7 +1679,7 @@
         "idempotentHint": false,
         "openWorldHint": true
       },
-      "description": "Export ABAP object from SAP system to local file. Saves source code with appropriate file extension. Supports: programs, includes, classes (with includes), interfaces, function groups/modules, CDS views (DDLS), behavior definitions (BDEF), service definitions (SRVD). For classes, use 'include' parameter to export specific includes (testclasses, definitions, implementations, macros).",
+      "description": "Export ABAP object from SAP system to local file. Saves source code with appropriate file extension. Supports: programs, includes, classes (with includes), interfaces, function groups/modules, CDS views (DDLS), CDS access controls (DCLS), CDS metadata extensions (DDLX), behavior definitions (BDEF), service definitions (SRVD), DDIC tables (TABL), and DDIC structures (STRU). For classes, use 'include' parameter to export specific includes (testclasses, definitions, implementations, macros).",
       "inputSchema": {
         "properties": {
           "include": {
@@ -1672,7 +1691,7 @@
             "type": "string"
           },
           "object_type": {
-            "description": "Object type: PROG, INCL, CLAS, INTF, FUGR, FUNC, DDLS, BDEF, SRVD",
+            "description": "Object type: PROG, INCL, CLAS, INTF, FUGR, FUNC, DDLS, DCLS, DDLX, BDEF, SRVD, TABL, STRU",
             "type": "string"
           },
           "output_dir": {
@@ -2836,7 +2855,7 @@
             "type": "string"
           },
           "object_type": {
-            "description": "Object type: PROG (program), CLAS (class), INTF (interface), FUNC (function module), FUGR (function group), INCL (include), DDLS (CDS DDL source), DDLX (CDS metadata extension), VIEW (DDIC view), BDEF (behavior definition), SRVD (service definition), SRVB (service binding), MSAG (message class)",
+            "description": "Object type: PROG (program), CLAS (class), INTF (interface), FUNC (function module), FUGR (function group), INCL (include), DDLS (CDS DDL source), DDLX (CDS metadata extension), DCLS (CDS access control), TABL (DDIC table DDL), STRU (DDIC structure DDL), VIEW (DDIC view), BDEF (behavior definition), SRVD (service definition), SRVB (service binding), MSAG (message class)",
             "type": "string"
           },
           "parent": {
@@ -3555,7 +3574,7 @@
         "idempotentHint": false,
         "openWorldHint": true
       },
-      "description": "Import ABAP object from local file into SAP system. Auto-detects object type from file extension, creates or updates, activates. Supports: programs, includes, classes (with includes), interfaces, function groups/modules, CDS views (DDLS), behavior definitions (BDEF), service definitions (SRVD). For class includes (.clas.testclasses.abap, .clas.locals_def.abap, etc.), the parent class must exist.",
+      "description": "Import ABAP object from local file into SAP system. Auto-detects object type from file extension, creates or updates, activates. Supports: programs, includes, classes (with includes), interfaces, function groups/modules, CDS views (DDLS), CDS access controls (DCLS), CDS metadata extensions (DDLX), behavior definitions (BDEF), service definitions (SRVD), DDIC tables (TABL), and DDIC structures (STRU). For class includes (.clas.testclasses.abap, .clas.locals_def.abap, etc.), the parent class must exist.",
       "inputSchema": {
         "properties": {
           "expected_source_hash": {
@@ -3563,7 +3582,7 @@
             "type": "string"
           },
           "file_path": {
-            "description": "Absolute path to ABAP source file. Supported extensions: .prog.abap, .incl.abap, .clas.abap, .clas.testclasses.abap, .clas.locals_def.abap, .clas.locals_imp.abap, .intf.abap, .fugr.abap, .func.abap, .ddls.asddls, .bdef.asbdef, .srvd.srvdsrv",
+            "description": "Absolute path to ABAP source file. Supported extensions: .prog.abap, .incl.abap, .clas.abap, .clas.testclasses.abap, .clas.locals_def.abap, .clas.locals_imp.abap, .intf.abap, .fugr.abap, {group}.fugr.{module}.abap, .func.abap, .ddls.asddls, .dcls.asdcls, .ddlx.asddlxs, .bdef.asbdef, .srvd.srvdsrv, .tabl.astablds, .stru.asstruds",
             "type": "string"
           },
           "package_name": {
@@ -3921,7 +3940,7 @@
         "idempotentHint": false,
         "openWorldHint": true
       },
-      "description": "Publish a service binding to make it available as OData service",
+      "description": "Publish a service binding to make it available as an OData V4 (UI or Web API) or OData V2 service. Resolves the publish link from the binding metadata with OData V4/V2 fallback.",
       "inputSchema": {
         "properties": {
           "service_name": {
@@ -4276,7 +4295,7 @@
         "idempotentHint": false,
         "openWorldHint": true
       },
-      "description": "SAP ABAP development: read/edit/create/test/analyze/debug objects on a live SAP system.\n\ncommon target types: CLAS, PROG, INTF, FUNC, FUGR, DDLS, DDLX, TABL, DEVC, BDEF, SRVD\nactions: read, edit, create, delete, search, query, grep, test, analyze, debug, system, rfc, i18n, revisions, info, help\nSAP() with no arguments — which build, whether the session is authenticated, which system, and what to call next\nsome actions (analyze, test, debug, system, help) use params only — no target needed.\n\nSAP(action=\"read\", target=\"CLAS ZCL_TEST\")  — source + dependency context\nSAP(action=\"read\", target=\"CLAS ZCL_TEST\", params={\"method\": \"GET_DATA\"})  — one method + context\nSAP(action=\"edit\", target=\"CLAS ZCL_TEST\", params={\"source\": \"...\"})  — auto lock/activate\nSAP(action=\"edit\", target=\"CLAS ZCL_TEST\", params={\"method\": \"X\", \"source\": \"METHOD x.\\nENDMETHOD.\"})\nSAP(action=\"search\", target=\"ZCL_*\")\nSAP(action=\"analyze\", params={\"type\": \"check_boundaries\", \"package\": \"$ZDEV\"})\nSAP(action=\"rfc\", params={\"op\":\"info\"}) — classic RFC to the same system (gateway, not ADT)\nSAP(action=\"rfc\", target=\"Z_DOUBLE\", params={\"op\":\"call\",\"args\":{\"N\":21}}) — call any RFC-enabled FM\nSAP(action=\"rfc\", target=\"STFC_CONNECTION\") — describe an FM interface (JSON Schema)\n  rfc ops: info, ping, describe, call, search, read_table, run (report as background job: spool, job log), job; the server's own gateway only (param user picks the logon)\nSAP(action=\"help\") — full docs; SAP(action=\"help\", target=\"tips\") — best practices",
+      "description": "SAP ABAP development: read/edit/create/test/analyze/debug objects on a live SAP system.\n\ncommon target types: CLAS, PROG, INTF, FUNC, FUGR, DDLS, DCLS, DDLX, TABL, STRU, DEVC, BDEF, SRVD, SRVB\nactions: read, edit, create, delete, search, query, grep, test, analyze, debug, system, rfc, i18n, revisions, info, help\nSAP() with no arguments — which build, whether the session is authenticated, which system, and what to call next\nsome actions (analyze, test, debug, system, help) use params only — no target needed.\n\nSAP(action=\"read\", target=\"CLAS ZCL_TEST\")  — source + dependency context\nSAP(action=\"read\", target=\"CLAS ZCL_TEST\", params={\"method\": \"GET_DATA\"})  — one method + context\nSAP(action=\"edit\", target=\"CLAS ZCL_TEST\", params={\"source\": \"...\"})  — auto lock/activate\nSAP(action=\"edit\", target=\"CLAS ZCL_TEST\", params={\"method\": \"X\", \"source\": \"METHOD x.\\nENDMETHOD.\"})\nSAP(action=\"search\", target=\"ZCL_*\")\nSAP(action=\"analyze\", params={\"type\": \"check_boundaries\", \"package\": \"$ZDEV\"})\nSAP(action=\"rfc\", params={\"op\":\"info\"}) — classic RFC to the same system (gateway, not ADT)\nSAP(action=\"rfc\", target=\"Z_DOUBLE\", params={\"op\":\"call\",\"args\":{\"N\":21}}) — call any RFC-enabled FM\nSAP(action=\"rfc\", target=\"STFC_CONNECTION\") — describe an FM interface (JSON Schema)\n  rfc ops: info, ping, describe, call, search, read_table, run (report as background job: spool, job log), job; the server's own gateway only (param user picks the logon)\nSAP(action=\"help\") — full docs; SAP(action=\"help\", target=\"tips\") — best practices",
       "inputSchema": {
         "properties": {
           "action": {
@@ -4314,7 +4333,7 @@
       "inputSchema": {
         "properties": {
           "objType": {
-            "description": "Object type: CLAS/OC (class), PROG/P (program), INTF/OI (interface), FUGR/F (function group), FUGR/FF (function module)",
+            "description": "Object type: CLAS/OC (class), PROG/P (program), INTF/OI (interface), PROG/I (include), FUGR/F (function group), FUGR/FF (function module), DDLS/DF (CDS view), DCLS/DL (CDS access control), DDLX/EX (CDS metadata extension), BDEF/BDO (behavior definition), SRVD/SRV (service definition), TABL/DT (DDIC table DDL), TABL/DS or STRU (DDIC structure DDL)",
             "type": "string"
           },
           "objectName": {
@@ -4814,7 +4833,7 @@
         "idempotentHint": false,
         "openWorldHint": true
       },
-      "description": "Unpublish a service binding",
+      "description": "Unpublish an OData V4 (UI or Web API) or OData V2 service binding",
       "inputSchema": {
         "properties": {
           "service_name": {
@@ -4886,7 +4905,7 @@
         "idempotentHint": false,
         "openWorldHint": true
       },
-      "description": "Write source code to an ABAP object (requires lock)",
+      "description": "Write source code or DDL to an ABAP object (programs, classes, interfaces, DDLS, DCLS, DDLX, BDEF, SRVD, TABL, STRU; takes its own lock when lock_handle is omitted)",
       "inputSchema": {
         "properties": {
           "lock_handle": {
@@ -4894,7 +4913,7 @@
             "type": "string"
           },
           "object_url": {
-            "description": "ADT URL of the object (e.g., /sap/bc/adt/programs/programs/ZTEST)",
+            "description": "ADT URL of the object (e.g., /sap/bc/adt/programs/programs/ZTEST, /sap/bc/adt/acm/dcl/sources/zc_demo, /sap/bc/adt/ddic/ddlx/sources/zc_demo, /sap/bc/adt/ddic/tables/zdemo_t, /sap/bc/adt/ddic/structures/zdemo_s)",
             "type": "string"
           },
           "source": {
@@ -5052,7 +5071,7 @@
         "idempotentHint": false,
         "openWorldHint": true
       },
-      "description": "Unified tool for writing ABAP source code with automatic create/update detection. Supports PROG, CLAS, INTF, INCL, and RAP types (DDLS, DDLX, BDEF, SRVD).",
+      "description": "Unified tool for writing ABAP source code with automatic create/update detection. Supports PROG, CLAS, INTF, INCL, DDIC DDL (TABL, STRU), and RAP/CDS types (DDLS, DDLX, DCLS, BDEF, SRVD, SRVB).",
       "inputSchema": {
         "properties": {
           "description": {
@@ -5080,7 +5099,7 @@
             "type": "string"
           },
           "object_type": {
-            "description": "Object type: PROG (program), CLAS (class), INTF (interface), INCL (include), DDLS (CDS view), DDLX (CDS metadata extension), BDEF (behavior definition), SRVD (service definition)",
+            "description": "Object type: PROG (program), CLAS (class), INTF (interface), INCL (include), DDLS (CDS view), DDLX (CDS metadata extension), DCLS (CDS access control), TABL (DDIC/RAP draft table DDL), STRU (DDIC structure DDL), BDEF (behavior definition), SRVD (service definition), SRVB (service binding JSON config)",
             "type": "string"
           },
           "package": {

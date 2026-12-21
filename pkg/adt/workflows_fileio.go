@@ -222,7 +222,7 @@ type SaveToFileResult struct {
 // exportExtension is the file suffix ExportToFile writes for each type: the
 // one ParseABAPFile reads back as the same type.
 func exportExtension(objType CreatableObjectType) string {
-	switch objType {
+	switch NormalizeCreatableObjectType(objType) {
 	case ObjectTypeClass:
 		return ".clas.abap"
 	case ObjectTypeProgram:
@@ -237,13 +237,21 @@ func exportExtension(objType CreatableObjectType) string {
 		// Plain .abap made the importer guess, and an include has nothing in
 		// it to guess from (issue #235).
 		return ".incl.abap"
-	// RAP object types (using ABAPGit-compatible extensions)
+	// RAP / CDS / DDIC DDL object types (using ABAPGit-compatible extensions)
+	case ObjectTypeDCLS:
+		return ".dcls.asdcls"
+	case ObjectTypeDDLX:
+		return ".ddlx.asddlxs"
 	case ObjectTypeDDLS:
 		return ".ddls.asddls"
 	case ObjectTypeBDEF:
 		return ".bdef.asbdef"
 	case ObjectTypeSRVD:
 		return ".srvd.srvdsrv"
+	case ObjectTypeTable:
+		return ".tabl.astablds"
+	case ObjectTypeStructure:
+		return ".stru.asstruds"
 	default:
 		return ".abap"
 	}
@@ -260,6 +268,7 @@ func exportExtension(objType CreatableObjectType) string {
 // {group}.fugr.{module}.abap, which carries the group the module is addressed
 // under; without a group it is {module}.func.abap.
 func ExportFilePath(objType CreatableObjectType, objectName, parentName, outputPath string) (string, error) {
+	objType = NormalizeCreatableObjectType(objType)
 	if outputPath == "" {
 		outputPath = "."
 	}
@@ -293,6 +302,7 @@ func ExportFilePath(objType CreatableObjectType, objectName, parentName, outputP
 //
 // The file extension is automatically determined based on object type.
 func (c *Client) SaveToFile(ctx context.Context, objType CreatableObjectType, objectName, parentName, outputPath string) (*SaveToFileResult, error) {
+	objType = NormalizeCreatableObjectType(objType)
 	result := &SaveToFileResult{
 		ObjectName: objectName,
 		ObjectType: string(objType),
@@ -311,7 +321,7 @@ func (c *Client) SaveToFile(ctx context.Context, objType CreatableObjectType, ob
 		return nil, err
 	}
 
-	resp, err := c.transport.Request(ctx, objectURL+"/source/main", &RequestOptions{
+	resp, err := c.transport.Request(WithFreshReads(ctx), objectURL+"/source/main", &RequestOptions{
 		Method: "GET",
 		Accept: "text/plain",
 	})
@@ -393,7 +403,7 @@ func (c *Client) SaveClassIncludeToFile(ctx context.Context, className string, i
 	}
 
 	// 3. Get class include source
-	source, err := c.GetClassInclude(ctx, className, includeType)
+	source, err := c.GetClassInclude(WithFreshReads(ctx), className, includeType)
 	if err != nil {
 		result.Message = fmt.Sprintf("Failed to read class include: %v", err)
 		return result, nil

@@ -21,12 +21,13 @@ func (s *Server) handleCreateStructure(ctx context.Context, request mcp.CallTool
 		pkg = getStringParam(args, "package_name")
 	}
 	res, err := s.adtClient.CreateStructure(ctx, adt.StructureOptions{
-		Name:           getStringParam(args, "name"),
-		Description:    getStringParam(args, "description"),
-		Package:        pkg,
-		Transport:      getStringParam(args, "transport"),
-		Source:         getStringParam(args, "source"),
-		MasterLanguage: getStringParam(args, "language"),
+		Name:                getStringParam(args, "name"),
+		Description:         getStringParam(args, "description"),
+		Package:             pkg,
+		Transport:           getStringParam(args, "transport"),
+		Source:              getStringParam(args, "source"),
+		MasterLanguage:      getStringParam(args, "language"),
+		AbapLanguageVersion: getStringParam(args, "abap_language_version"),
 	})
 	if err != nil {
 		if res != nil {
