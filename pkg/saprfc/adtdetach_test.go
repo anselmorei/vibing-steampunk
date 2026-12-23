@@ -44,7 +44,8 @@ func engagedDebugger(t *testing.T, answers map[string]*ADTResponse) (*Debugger, 
 	t.Helper()
 	tr := &detachTransport{answers: answers}
 	d := NewADTDebugger(tr, "TESTUSER")
-	d.engaged, d.listenUser = true, "TESTUSER"
+	d.engaged.Store(true)
+	d.listenUser = "TESTUSER"
 	return d, tr
 }
 
@@ -140,14 +141,15 @@ func (r *uriRecorder) Do(_ context.Context, req ADTRequest) (*ADTResponse, error
 func TestADTStopListenerViaSendsTheDetachDelete(t *testing.T) {
 	session := &uriRecorder{}
 	d := NewADTDebugger(session, "TESTUSER")
-	d.engaged, d.listenUser = true, "TESTUSER"
+	d.engaged.Store(true)
+	d.listenUser = "TESTUSER"
 	if err := d.ADTDetach(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	want := session.sent[len(session.sent)-1]
 
 	session.sent = nil
-	d.engaged = true
+	d.engaged.Store(true)
 	side := &uriRecorder{}
 	if err := d.ADTStopListenerVia(context.Background(), side); err != nil {
 		t.Fatal(err)
@@ -168,7 +170,8 @@ func TestADTStopListenerViaSendsTheDetachDelete(t *testing.T) {
 	}
 
 	// A refusal is not a removal: the detach still owes the DELETE.
-	d.engaged, d.listenerStopped = true, false
+	d.engaged.Store(true)
+	d.listenerStopped = false
 	refused := &detachTransport{answers: map[string]*ADTResponse{listenerDel: {Status: 500, ReasonPhrase: "Internal Server Error"}}}
 	if err := d.ADTStopListenerVia(context.Background(), refused); err == nil {
 		t.Error("a refused deletion reported success")

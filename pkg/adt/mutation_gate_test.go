@@ -229,6 +229,10 @@ func TestClient_TraceMutations_AllowedUnderAllowedPackages(t *testing.T) {
 			w.Header().Set("Content-Type", "application/atom+xml;type=feed")
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write(fixture)
+		case r.Method == http.MethodGet && r.URL.Path == abapTracesPath+"/requests":
+			// CreateTraceRequest's pre-POST snapshot of armed request IDs.
+			w.Header().Set("Content-Type", "application/atom+xml;type=feed")
+			w.WriteHeader(http.StatusOK)
 		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, abapTracesPath+"/"):
 			w.WriteHeader(http.StatusOK)
 		default:

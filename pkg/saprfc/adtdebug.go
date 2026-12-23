@@ -65,7 +65,7 @@ func (d *Debugger) ADTListen(ctx context.Context, user, ideID, terminalID string
 	if strings.TrimSpace(user) == "" {
 		user = d.user
 	}
-	d.engaged = true
+	d.engaged.Store(true)
 	// Remembered for the teardown: a listener is removed by naming the exact
 	// triple it was registered with, and a row left behind blocks the next one.
 	d.listenUser, d.ideID, d.terminalID = strings.ToUpper(user), ideID, terminalID
@@ -100,7 +100,7 @@ func (d *Debugger) ADTListen(ctx context.Context, user, ideID, terminalID string
 
 // ADTAttach attaches this session to a waiting debuggee.
 func (d *Debugger) ADTAttach(ctx context.Context, debuggeeID, user string) (*ADTResponse, error) {
-	d.engaged = true
+	d.engaged.Store(true)
 	q := url.Values{}
 	q.Set("method", "attach")
 	q.Set("debuggeeId", debuggeeID)
@@ -252,7 +252,7 @@ func xmlEsc(s string) string {
 // which is what it looked like from the other side: an RFC call that never
 // answered.
 func (d *Debugger) ADTDetach(ctx context.Context) error {
-	if !d.engaged {
+	if !d.engaged.Load() {
 		return nil
 	}
 	// Whether the debuggee half was confirmed does not change what comes
@@ -278,7 +278,7 @@ func (d *Debugger) ADTDetach(ctx context.Context) error {
 			return lerr
 		}
 	}
-	d.engaged = false
+	d.engaged.Store(false)
 	return nil
 }
 

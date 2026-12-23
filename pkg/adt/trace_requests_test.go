@@ -304,3 +304,132 @@ func TestSelectCreatedTraceRequest(t *testing.T) {
 		t.Error("expected error when multiple tied entries match the same ParametersID")
 	}
 }
+
+// traceRequestFeed renders a minimal requests feed with one entry per id
+// (ids in "index,timestamp" form).
+func traceRequestFeed(ids ...string) []byte {
+	var sb strings.Builder
+	sb.WriteString(`<?xml version="1.0" encoding="utf-8"?><atom:feed xmlns:atom="http://www.w3.org/2005/Atom">`)
+	for _, id := range ids {
+		sb.WriteString(`<atom:entry><atom:id>` + abapTracesPath + `/requests/` + strings.ReplaceAll(id, ",", "%2c") + `</atom:id></atom:entry>`)
+	}
+	sb.WriteString(`</atom:feed>`)
+	return []byte(sb.String())
+}
+
+// traceRequestServer answers the parameters POST, a requests GET with the
+// current pre-POST feed and the requests POST with postFeed (no Location).
+func traceRequestServer(t *testing.T, getFeeds [][]byte, postFeed []byte) (*httptest.Server, *int) {
+	t.Helper()
+	gets := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.EqualFold(r.Header.Get("X-CSRF-Token"), "fetch") {
+			w.Header().Set("X-CSRF-Token", "tok-1")
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == abapTracesPath+"/parameters":
+			w.Header().Set("Location", abapTracesPath+"/parameters/PARAM_1")
+			w.WriteHeader(http.StatusCreated)
+		case r.Method == http.MethodGet && r.URL.Path == abapTracesPath+"/requests":
+			feed := getFeeds[len(getFeeds)-1]
+			if gets < len(getFeeds) {
+				feed = getFeeds[gets]
+			}
+			gets++
+			w.Header().Set("Content-Type", "application/atom+xml;type=feed")
+			_, _ = w.Write(feed)
+		case r.Method == http.MethodPost && r.URL.Path == abapTracesPath+"/requests":
+			w.Header().Set("Content-Type", "application/atom+xml;type=feed")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write(postFeed)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.String())
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &gets
+}
+
+// E1: polling the requests feed after a workload ran must reach SAP even with
+// the response cache on, or the new trace IDs stay invisible for the TTL.
+func TestListTraceRequestsRaw_BypassesResponseCache(t *testing.T) {
+	srv, gets := traceRequestServer(t, [][]byte{
+		traceRequestFeed("1,20261216100000"),
+		traceRequestFeed("1,20261216100000", "2,20261216100100"),
+	}, nil)
+	client := NewClient(srv.URL, "TESTUSER", "pw", WithCache(time.Hour))
+
+	first, err := client.ListTraceRequests(context.Background(), "")
+	if err != nil || len(first) != 1 {
+		t.Fatalf("first list = %+v, %v; want 1 entry", first, err)
+	}
+	second, err := client.ListTraceRequests(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *gets != 2 {
+		t.Errorf("server saw %d GETs, want 2 (second list must not be served from cache)", *gets)
+	}
+	if len(second) != 2 || second[1].ID != "2,20261216100100" {
+		t.Errorf("second list = %+v, want the fresh 2-entry feed", second)
+	}
+}
+
+// E2: no Location and no parametersId echo, other requests already armed --
+// the single ID absent from the pre-POST snapshot is the created one.
+func TestCreateTraceRequest_PicksSingleNewIDFromPrePOSTSnapshot(t *testing.T) {
+	srv, gets := traceRequestServer(t,
+		[][]byte{traceRequestFeed("1,20261216100000", "2,20261216100100")},
+		traceRequestFeed("1,20261216100000", "3,20261216100200", "2,20261216100100"))
+	// The cache must not hand the snapshot a stale feed either.
+	client := NewClient(srv.URL, "TESTUSER", "pw", WithCache(time.Hour))
+
+	created, err := client.CreateTraceRequest(context.Background(), TraceRequestOptions{ObjectType: "url", ObjectName: "/x", ProcessType: "http"})
+	if err != nil {
+		t.Fatalf("CreateTraceRequest: %v", err)
+	}
+	if created.ID != "3,20261216100200" {
+		t.Errorf("created.ID = %q, want the one new ID 3,20261216100200", created.ID)
+	}
+	if *gets != 1 {
+		t.Errorf("expected exactly one pre-POST snapshot GET, got %d", *gets)
+	}
+}
+
+// E2: when even the snapshot diff is ambiguous, the error must say the POST
+// went through and the request may already be armed on SAP.
+func TestCreateTraceRequest_AmbiguousErrorSaysRequestMayBeArmed(t *testing.T) {
+	srv, _ := traceRequestServer(t,
+		[][]byte{traceRequestFeed("1,20261216100000")},
+		traceRequestFeed("1,20261216100000", "2,20261216100100", "3,20261216100200"))
+	client := NewClient(srv.URL, "TESTUSER", "pw")
+
+	created, err := client.CreateTraceRequest(context.Background(), TraceRequestOptions{ObjectType: "url", ObjectName: "/x", ProcessType: "http"})
+	if err == nil {
+		t.Fatalf("expected an ambiguity error, got %+v", created)
+	}
+	for _, want := range []string{"may already be armed on SAP", "ListTraceRequests"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
+}
+
+func TestSingleNewTraceRequest(t *testing.T) {
+	reqs := []TraceRequestInfo{{ID: "1,A"}, {ID: "2,B"}}
+	if _, ok := singleNewTraceRequest(reqs, nil); ok {
+		t.Error("no snapshot must not select anything")
+	}
+	if got, ok := singleNewTraceRequest(reqs, map[string]struct{}{"1,A": {}}); !ok || got.ID != "2,B" {
+		t.Errorf("one new ID: got (%q, %v), want (2,B, true)", got.ID, ok)
+	}
+	if _, ok := singleNewTraceRequest(reqs, map[string]struct{}{}); ok {
+		t.Error("two new IDs must be ambiguous")
+	}
+	if _, ok := singleNewTraceRequest(reqs, map[string]struct{}{"1,A": {}, "2,B": {}}); ok {
+		t.Error("zero new IDs must not select anything")
+	}
+}

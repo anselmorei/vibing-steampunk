@@ -321,10 +321,32 @@ func (c *Client) SaveToFile(ctx context.Context, objType CreatableObjectType, ob
 		return nil, err
 	}
 
-	resp, err := c.transport.Request(WithFreshReads(ctx), objectURL+"/source/main", &RequestOptions{
-		Method: "GET",
-		Accept: "text/plain",
-	})
+	readMain := func(objectURL string) (*Response, error) {
+		return c.transport.Request(WithFreshReads(ctx), objectURL+"/source/main", &RequestOptions{
+			Method: "GET",
+			Accept: "text/plain",
+		})
+	}
+	// A function group's main program (SAPL<group>) follows GetSource's INCL
+	// routing: the group's own source when parentName names that group, and
+	// otherwise the group's source when /programs/includes/<name> is 404.
+	var resp *Response
+	if objType == ObjectTypeInclude {
+		if fg, exact := fugrMainProgramGroup(objectName, parentName); exact {
+			objectURL = GetObjectURL(ObjectTypeFunctionGroup, fg, "")
+			resp, err = readMain(objectURL)
+		} else {
+			resp, err = readMain(objectURL)
+			if fg != "" && IsNotFoundError(err) {
+				fgURL := GetObjectURL(ObjectTypeFunctionGroup, fg, "")
+				if fgResp, fgErr := readMain(fgURL); fgErr == nil {
+					resp, err = fgResp, nil
+				}
+			}
+		}
+	} else {
+		resp, err = readMain(objectURL)
+	}
 	if err != nil {
 		result.Message = fmt.Sprintf("Failed to read object: %v", err)
 		return result, nil

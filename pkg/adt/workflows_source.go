@@ -271,7 +271,7 @@ type WriteSourceOptions struct {
 	TestSource  string          // Test source for CLAS (auto-creates test include)
 	Transport   string          // Transport request number
 	Method      string          // For CLAS only: update only this method (source must be METHOD...ENDMETHOD block)
-	Parent      string          // For FUNC only: function group. Empty resolves it from the module name.
+	Parent      string          // For FUNC: function group (empty resolves it from the module name). For INCL: the function group whose SAPL<group> main program this is.
 	// Include is for CLAS only: write this include (definitions,
 	// implementations, macros, testclasses) instead of the main source.
 	// Empty or "main" is the main source; any other name is refused (#242).
@@ -280,6 +280,11 @@ type WriteSourceOptions struct {
 	// for an update, VSP re-reads the source after taking the write lock and
 	// refuses to overwrite a version changed since that read.
 	ExpectedSourceHash string
+
+	// fugrMainGroup is set by WriteSource on its private copy of the options
+	// when an INCL named SAPL<group> resolves to the function group's main
+	// source rather than to /programs/includes (see resolveFugrMainInclude).
+	fugrMainGroup string
 }
 
 // WriteSourceResult represents the result of WriteSource operation
@@ -440,6 +445,25 @@ func (c *Client) WriteSource(ctx context.Context, objectType, name, source strin
 		}
 	}
 
+	// A function group's main program (SAPL<group>) is read through
+	// /functions/groups/<group>/source/main when /programs/includes does not
+	// serve it. Writes must address the same object, or the probe, the lock,
+	// the write, the activation and the read-back all target a 404 URL while
+	// the read says the object exists.
+	if objectType == "INCL" && opts.Mode != WriteModeCreate {
+		group, err := c.resolveFugrMainInclude(ctx, name, opts.Parent)
+		if err != nil {
+			result.Message = fmt.Sprintf(
+				"cannot tell whether %s %s exists, so WriteSource will not guess its URL: %v", objectType, name, err)
+			return result, nil
+		}
+		if group != "" {
+			routed := *opts
+			routed.fugrMainGroup = group
+			opts = &routed
+		}
+	}
+
 	// Determine if object exists (for upsert mode)
 	objectExists := false
 	if opts.Mode == WriteModeUpsert {
@@ -466,7 +490,11 @@ func (c *Client) WriteSource(ctx context.Context, objectType, name, source strin
 		case "INTF":
 			_, probeErr = c.GetInterface(ctx, name)
 		case "INCL":
-			_, probeErr = c.GetInclude(ctx, name)
+			if opts.fugrMainGroup != "" {
+				_, probeErr = c.GetFunctionGroupMainSource(ctx, opts.fugrMainGroup)
+			} else {
+				_, probeErr = c.GetInclude(ctx, name)
+			}
 		case "DCLS":
 			_, probeErr = c.GetDCLS(ctx, name)
 		case "DDLX":
@@ -559,6 +587,9 @@ func (c *Client) WriteSource(ctx context.Context, objectType, name, source strin
 		// lower-level writer from repeating that stateless lookup in its lock
 		// window (#91/#169).
 		objectURL, ok := writeSourceUpdateObjectURL(objectType, name)
+		if objectType == "INCL" && opts.fugrMainGroup != "" {
+			objectURL = GetObjectURL(ObjectTypeFunctionGroup, opts.fugrMainGroup, "")
+		}
 		if ok {
 			var err error
 			ctx, err = c.gateAndMark(ctx, MutationContext{
@@ -610,6 +641,38 @@ func writeSourceUpdateObjectURL(objectType, name string) (string, bool) {
 	default:
 		return "", false
 	}
+}
+
+// resolveFugrMainInclude decides whether an INCL write of name must go to its
+// function group's main source, mirroring GetSource's INCL read routing:
+//   - name is exactly parent's SAPL<group>: always the group (as reads do);
+//   - name looks like SAPL<group> with no parent: the group only when
+//     /programs/includes/<name> is 404 and the group's main source exists;
+//   - anything else: "" (the /programs/includes route).
+//
+// An error means the include probe failed for a reason other than 404, so
+// the route cannot be decided.
+func (c *Client) resolveFugrMainInclude(ctx context.Context, name, parent string) (string, error) {
+	fg, exact := fugrMainProgramGroup(name, parent)
+	if exact {
+		return fg, nil
+	}
+	if fg == "" {
+		return "", nil
+	}
+	_, err := c.GetInclude(ctx, name)
+	switch {
+	case err == nil:
+		return "", nil
+	case !IsNotFoundError(err):
+		return "", err
+	}
+	if _, fgErr := c.GetFunctionGroupMainSource(ctx, fg); fgErr == nil {
+		return fg, nil
+	}
+	// Neither route serves it: leave the include route, whose 404 then
+	// drives upsert's create decision exactly as before.
+	return "", nil
 }
 
 // verifyWriteSourceResult performs the post-activation half of an explicit
@@ -1124,6 +1187,10 @@ func (c *Client) writeSourceUpdate(ctx context.Context, objectType, name, source
 		return result, nil
 
 	case "INCL":
+		if opts.fugrMainGroup != "" {
+			objectURL := GetObjectURL(ObjectTypeFunctionGroup, opts.fugrMainGroup, "")
+			return c.writeSourceObjectUpdate(ctx, result, objectURL, strings.ToUpper(opts.fugrMainGroup), "WriteSource(INCL "+name+")", "Function group main program", source, opts, &recovered)
+		}
 		inclResult, err := c.WriteInclude(ctx, name, source, opts.Transport)
 		if err != nil {
 			result.Message = fmt.Sprintf("Failed to update include: %v", err)
@@ -1354,95 +1421,104 @@ func (c *Client) writeSourceUpdate(ctx context.Context, objectType, name, source
 		case "STRU", "STRUCT":
 			objectURL = GetObjectURL(ObjectTypeStructure, name, "")
 		}
-		result.ObjectURL = objectURL
-		sourceURL := objectURL + "/source/main"
-
-		// Full gate, run here rather than inside UpdateSource under the lock
-		// (issue #91). Nothing is skipped — the package lookup is only moved
-		// out of the lock window.
-		ctx, err := c.gateAndMark(ctx, MutationContext{
-			Op:        OpUpdate,
-			OpName:    "WriteSource",
-			ObjectURL: objectURL,
-			Transport: opts.Transport,
-		})
-		if err != nil {
-			return nil, err
-		}
-
-		// Syntax check
-		syntaxErrors, err := c.SyntaxCheck(ctx, objectURL, source)
-		if err != nil {
-			result.Message = fmt.Sprintf("Syntax check failed: %v", err)
-			return result, nil
-		}
-
-		for _, se := range syntaxErrors {
-			if se.Severity == "E" || se.Severity == "A" || se.Severity == "X" {
-				result.SyntaxErrors = syntaxErrors
-				result.Message = "Source has syntax errors - not saved"
-				return result, nil
-			}
-		}
-		result.SyntaxErrors = syntaxErrors
-
-		// Lock
-		trPlan := c.planTransport(ctx, opts.Transport, objectURL, "")
-		lock, err := c.LockObject(ctx, objectURL, "MODIFY", trPlan.lockCorrNr(opts.Transport))
-		if err != nil {
-			result.Message = fmt.Sprintf("Failed to lock object: %v", err)
-			return result, nil
-		}
-
-		held := c.holdLock(objectURL, lock.LockHandle)
-		defer held.releaseOnReturn(ctx, &result.Message)
-
-		// Reuse the request the object is already bound to when the caller supplied no
-		// transport, so an already-captured object is not rejected with a spurious 409
-		// (issue #144). Re-checks transportable-edit policy on the resolved request.
-		transport, trNote, err := c.resolveWriteTransportFor(trPlan, opts.Transport, lock.CorrNr, fmt.Sprintf("WriteSource(%s)", objectType))
-		if err != nil {
-			result.Message = fmt.Sprintf("Transportable-edit check failed: %v", err)
-			return result, nil
-		}
-		result.Transport, result.TransportNote = transport, trNote
-
-		// Update
-		err = c.updateSourceAndRecord(ctx, sourceURL, source, lock.LockHandle, transport, &recovered)
-		if err != nil {
-			result.Message = fmt.Sprintf("Failed to update source: %v", err)
-			return result, nil
-		}
-
-		// Unlock
-		err = held.unlock(ctx)
-		if err != nil {
-			result.Message = fmt.Sprintf("Failed to unlock object: %v", err)
-			return result, nil
-		}
-
-		// Activate
-		activation, err := c.Activate(ctx, objectURL, name)
-		if err != nil {
-			result.Message = fmt.Sprintf("Failed to activate: %v", err)
-			result.Activation = activation
-			return result, nil
-		}
-
-		result.Activation = activation
-		if activation.Success {
-			result.Success = true
-			result.Message = fmt.Sprintf("%s updated and activated successfully", objectType)
-		} else {
-			result.Message = "Activation failed - check activation messages"
-		}
-
-		return result, nil
+		return c.writeSourceObjectUpdate(ctx, result, objectURL, name, fmt.Sprintf("WriteSource(%s)", objectType), objectType, source, opts, &recovered)
 
 	default:
 		result.Message = fmt.Sprintf("Unsupported object type for update: %s", objectType)
 		return result, nil
 	}
+}
+
+// writeSourceObjectUpdate is the update path shared by objects whose source
+// lives at <objectURL>/source/main: gate, syntax check, lock, write with
+// read-back recovery (and the expected_source_hash check), unlock, activate.
+// activateName is the name the activation reference carries; label names
+// the object in the success message.
+func (c *Client) writeSourceObjectUpdate(ctx context.Context, result *WriteSourceResult, objectURL, activateName, transportOp, label, source string, opts *WriteSourceOptions, recovered *bool) (*WriteSourceResult, error) {
+	result.ObjectURL = objectURL
+	sourceURL := objectURL + "/source/main"
+
+	// Full gate, run here rather than inside UpdateSource under the lock
+	// (issue #91). Nothing is skipped — the package lookup is only moved
+	// out of the lock window.
+	ctx, err := c.gateAndMark(ctx, MutationContext{
+		Op:        OpUpdate,
+		OpName:    "WriteSource",
+		ObjectURL: objectURL,
+		Transport: opts.Transport,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// Syntax check
+	syntaxErrors, err := c.SyntaxCheck(ctx, objectURL, source)
+	if err != nil {
+		result.Message = fmt.Sprintf("Syntax check failed: %v", err)
+		return result, nil
+	}
+
+	for _, se := range syntaxErrors {
+		if se.Severity == "E" || se.Severity == "A" || se.Severity == "X" {
+			result.SyntaxErrors = syntaxErrors
+			result.Message = "Source has syntax errors - not saved"
+			return result, nil
+		}
+	}
+	result.SyntaxErrors = syntaxErrors
+
+	// Lock
+	trPlan := c.planTransport(ctx, opts.Transport, objectURL, "")
+	lock, err := c.LockObject(ctx, objectURL, "MODIFY", trPlan.lockCorrNr(opts.Transport))
+	if err != nil {
+		result.Message = fmt.Sprintf("Failed to lock object: %v", err)
+		return result, nil
+	}
+
+	held := c.holdLock(objectURL, lock.LockHandle)
+	defer held.releaseOnReturn(ctx, &result.Message)
+
+	// Reuse the request the object is already bound to when the caller supplied no
+	// transport, so an already-captured object is not rejected with a spurious 409
+	// (issue #144). Re-checks transportable-edit policy on the resolved request.
+	transport, trNote, err := c.resolveWriteTransportFor(trPlan, opts.Transport, lock.CorrNr, transportOp)
+	if err != nil {
+		result.Message = fmt.Sprintf("Transportable-edit check failed: %v", err)
+		return result, nil
+	}
+	result.Transport, result.TransportNote = transport, trNote
+
+	// Update
+	err = c.updateSourceAndRecord(ctx, sourceURL, source, lock.LockHandle, transport, recovered)
+	if err != nil {
+		result.Message = fmt.Sprintf("Failed to update source: %v", err)
+		return result, nil
+	}
+
+	// Unlock
+	err = held.unlock(ctx)
+	if err != nil {
+		result.Message = fmt.Sprintf("Failed to unlock object: %v", err)
+		return result, nil
+	}
+
+	// Activate
+	activation, err := c.Activate(ctx, objectURL, activateName)
+	if err != nil {
+		result.Message = fmt.Sprintf("Failed to activate: %v", err)
+		result.Activation = activation
+		return result, nil
+	}
+
+	result.Activation = activation
+	if activation.Success {
+		result.Success = true
+		result.Message = fmt.Sprintf("%s updated and activated successfully", label)
+	} else {
+		result.Message = "Activation failed - check activation messages"
+	}
+
+	return result, nil
 }
 
 // writeClassMethodUpdate updates a single method in a class.

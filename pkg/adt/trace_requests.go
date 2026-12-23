@@ -248,6 +248,18 @@ func (c *Client) CreateTraceRequest(ctx context.Context, opts TraceRequestOption
 		q.Set("parametersId", paramsID)
 	}
 
+	// Snapshot the request IDs armed before the POST so that, when SAP gives
+	// neither a Location header nor a usable parametersId, the created entry
+	// can still be told apart as the single ID that appeared. A failed
+	// snapshot is not fatal: it only leaves that fallback unavailable.
+	var before map[string]struct{}
+	if prior, err := c.ListTraceRequests(ctx, ""); err == nil {
+		before = make(map[string]struct{}, len(prior))
+		for _, r := range prior {
+			before[r.ID] = struct{}{}
+		}
+	}
+
 	resp, err := c.transport.Request(ctx, abapTracesPath+"/requests?"+q.Encode(), &RequestOptions{
 		Method: http.MethodPost,
 		Accept: "application/atom+xml;type=feed",
@@ -269,10 +281,16 @@ func (c *Client) CreateTraceRequest(ctx context.Context, opts TraceRequestOption
 	//   1. Exact Location response header match
 	//   2. Unique registered parametersId match (if echoed)
 	//   3. Unambiguous single-entry feed (no other armed requests exist)
-	// Otherwise fail closed rather than returning someone else's request.
+	//   4. Exactly one ID not present in the pre-POST snapshot
+	// Otherwise fail closed rather than returning someone else's request --
+	// but say that the POST succeeded, so the caller does not re-arm blindly.
 	created, err := selectCreatedTraceRequest(reqs, resp.Headers.Get("Location"), paramsID)
 	if err != nil {
-		return nil, err
+		if fresh, ok := singleNewTraceRequest(reqs, before); ok {
+			created = fresh
+		} else {
+			return nil, fmt.Errorf("%w; SAP accepted the POST, so the trace request may already be armed on SAP: call ListTraceRequests to find it (and DeleteTraceRequest to disarm it) before creating another", err)
+		}
 	}
 	if created.ObjectName == "" {
 		created.ObjectName = objName
@@ -312,7 +330,10 @@ func (c *Client) ListTraceRequests(ctx context.Context, user string) ([]TraceReq
 }
 
 // ListTraceRequestsRaw returns the raw Atom XML feed of armed trace requests.
+// The feed changes as soon as a traced workload runs, so it is always read
+// fresh: a cached pre-run feed would hide the new trace IDs from pollers.
 func (c *Client) ListTraceRequestsRaw(ctx context.Context, user string) ([]byte, error) {
+	ctx = WithFreshReads(ctx)
 	endpoint := abapTracesPath + "/requests"
 	if u := strings.TrimSpace(user); u != "" {
 		q := url.Values{}
@@ -569,6 +590,28 @@ func parseTraceRequestsFeed(data []byte) ([]TraceRequestInfo, error) {
 		out = append(out, entry.toRequestInfo())
 	}
 	return out, nil
+}
+
+// singleNewTraceRequest returns the one entry of reqs whose ID is not in
+// before. It reports false when there is no snapshot or when zero or several
+// new IDs appeared (another client armed a request concurrently).
+func singleNewTraceRequest(reqs []TraceRequestInfo, before map[string]struct{}) (TraceRequestInfo, bool) {
+	if before == nil {
+		return TraceRequestInfo{}, false
+	}
+	var found []TraceRequestInfo
+	for _, r := range reqs {
+		if r.ID == "" {
+			continue
+		}
+		if _, seen := before[r.ID]; !seen {
+			found = append(found, r)
+		}
+	}
+	if len(found) != 1 {
+		return TraceRequestInfo{}, false
+	}
+	return found[0], true
 }
 
 func selectCreatedTraceRequest(reqs []TraceRequestInfo, locationHeader, paramsID string) (TraceRequestInfo, error) {

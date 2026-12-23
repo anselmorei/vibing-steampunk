@@ -126,6 +126,15 @@ type TraceGetOptions struct {
 
 const abapTracesPath = "/sap/bc/adt/runtime/traces/abaptraces"
 
+// reservedTraceSegments are the sub-collection names under abapTracesPath.
+// They pass the letters-and-digits check but are never trace keys.
+var reservedTraceSegments = map[string]struct{}{
+	"requests":     {},
+	"parameters":   {},
+	"objecttypes":  {},
+	"processtypes": {},
+}
+
 // NormalizeTraceID accepts a trace key, its ADT path or an adt:// link and
 // returns the bare key.
 func NormalizeTraceID(s string) (string, error) {
@@ -143,6 +152,12 @@ func NormalizeTraceID(s string) (string, error) {
 		if !(r >= '0' && r <= '9' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z') {
 			return "", fmt.Errorf("trace id %q: only letters and digits are expected", id)
 		}
+	}
+	// The abaptraces collection has sub-collections next to the trace keys.
+	// A "trace id" naming one of them would address the collection itself
+	// (e.g. DELETE .../abaptraces/requests), never a single trace.
+	if _, reserved := reservedTraceSegments[strings.ToLower(id)]; reserved {
+		return "", fmt.Errorf("%q is a reserved abaptraces collection segment, not a trace id (use the trace key from ListTraces; armed requests are deleted with DeleteTraceRequest)", id)
 	}
 	return id, nil
 }

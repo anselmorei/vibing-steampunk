@@ -294,3 +294,33 @@ func TestGetTraceAnalysis_ForbiddenIsNotIncomplete(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// E4: a "trace id" naming an abaptraces sub-collection would make DeleteTrace
+// send DELETE to the collection itself.
+func TestDeleteTrace_RejectsReservedCollectionSegments(t *testing.T) {
+	var sent []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent = append(sent, r.Method+" "+r.URL.Path)
+		w.Header().Set("X-CSRF-Token", "tok-1")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	client := NewClient(srv.URL, "TESTUSER", "pw")
+
+	for _, bad := range []string{
+		"requests", "Requests", "parameters", "objecttypes", "PROCESSTYPES",
+		abapTracesPath + "/requests",
+		abapTracesPath + "/requests/8%2c20261216104203",
+		abapTracesPath + "/parameters/PARAM_1",
+	} {
+		err := client.DeleteTrace(context.Background(), bad)
+		if err == nil || !strings.Contains(err.Error(), "reserved") {
+			t.Errorf("DeleteTrace(%q) = %v, want a reserved-segment error", bad, err)
+		}
+	}
+	for _, s := range sent {
+		if strings.HasPrefix(s, http.MethodDelete) {
+			t.Errorf("no DELETE may reach SAP for a reserved segment, got %s", s)
+		}
+	}
+}
