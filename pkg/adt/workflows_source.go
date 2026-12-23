@@ -122,6 +122,20 @@ func (c *Client) GetSource(ctx context.Context, objectType, name string, opts *G
 		return string(data), nil
 
 	case "INCL":
+		if fg, exact := fugrMainProgramGroup(name, opts.Parent); exact {
+			return c.GetFunctionGroupMainSource(ctx, fg)
+		} else if fg != "" {
+			src, err := c.GetInclude(ctx, name)
+			if err == nil {
+				return src, nil
+			}
+			if IsNotFoundError(err) {
+				if fgSrc, fgErr := c.GetFunctionGroupMainSource(ctx, fg); fgErr == nil {
+					return fgSrc, nil
+				}
+			}
+			return "", err
+		}
 		return c.GetInclude(ctx, name)
 
 	case "DCLS":
@@ -212,6 +226,26 @@ func (c *Client) GetSourceWithURI(ctx context.Context, objectType, name string, 
 			return "", "", err
 		}
 		return src, SourceReadURI("FUNC", name, &GetSourceOptions{Parent: group}), nil
+	case "INCL":
+		upper := strings.ToUpper(name)
+		if fg, exact := fugrMainProgramGroup(upper, opts.Parent); exact {
+			src, err := c.GetFunctionGroupMainSource(ctx, fg)
+			if err != nil {
+				return "", "", err
+			}
+			return src, "/sap/bc/adt/functions/groups/" + url.PathEscape(fg) + "/source/main", nil
+		} else if fg != "" {
+			src, err := c.GetInclude(ctx, upper)
+			if err == nil {
+				return src, SourceReadURI("INCL", upper, opts), nil
+			}
+			if IsNotFoundError(err) {
+				if fgSrc, fgErr := c.GetFunctionGroupMainSource(ctx, fg); fgErr == nil {
+					return fgSrc, "/sap/bc/adt/functions/groups/" + url.PathEscape(fg) + "/source/main", nil
+				}
+			}
+			return "", "", err
+		}
 	}
 	src, err := c.GetSource(ctx, objectType, name, opts)
 	if err != nil {

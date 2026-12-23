@@ -15,7 +15,7 @@ func (c *Client) GetTable(ctx context.Context, tableName string) (string, error)
 	sourcePath := GetSourceURL(ObjectTypeTable, tableName, "")
 	resp, err := c.transport.Request(ctx, sourcePath, &RequestOptions{
 		Method: http.MethodGet,
-		Accept: "text/plain; charset=utf-8",
+		Accept: "text/plain",
 	})
 	if err != nil {
 		return "", fmt.Errorf("getting table source: %w", err)
@@ -46,7 +46,7 @@ func (c *Client) GetStructure(ctx context.Context, structName string) (string, e
 	sourcePath := GetSourceURL(ObjectTypeStructure, structName, "")
 	resp, err := c.transport.Request(ctx, sourcePath, &RequestOptions{
 		Method: http.MethodGet,
-		Accept: "text/plain; charset=utf-8",
+		Accept: "text/plain",
 	})
 	if err != nil {
 		return "", fmt.Errorf("getting structure source: %w", err)

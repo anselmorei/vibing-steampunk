@@ -481,6 +481,56 @@ func (c *Client) GetFunction(ctx context.Context, functionName, groupName string
 
 // --- Include Operations ---
 
+// GetFunctionGroupMainSource retrieves the main program source (SAPL<group>)
+// of a function group via /sap/bc/adt/functions/groups/<group>/source/main.
+func (c *Client) GetFunctionGroupMainSource(ctx context.Context, groupName string) (string, error) {
+	groupName = strings.ToUpper(groupName)
+	sourcePath := fmt.Sprintf("/sap/bc/adt/functions/groups/%s/source/main", url.PathEscape(groupName))
+	resp, err := c.transport.Request(ctx, sourcePath, &RequestOptions{
+		Method: http.MethodGet,
+		Accept: "text/plain",
+	})
+	if err != nil {
+		return "", fmt.Errorf("getting function group main source: %w", err)
+	}
+	return string(resp.Body), nil
+}
+
+// fugrMainProgramGroup returns the function group name when includeName is that
+// group's main program (SAPL<group> or /NS/SAPL<group>). When parent is set,
+// includeName must match parent's main program; when parent is empty, ok is
+// true only for a well-formed SAPL* name so callers can fall back on 404.
+func fugrMainProgramGroup(includeName, parent string) (group string, exact bool) {
+	inc := strings.ToUpper(strings.TrimSpace(includeName))
+	par := strings.ToUpper(strings.TrimSpace(parent))
+	if par != "" {
+		expected := "SAPL" + par
+		if strings.HasPrefix(par, "/") {
+			if idx := strings.Index(par[1:], "/"); idx > 0 {
+				ns := par[:idx+2]
+				expected = ns + "SAPL" + par[idx+2:]
+			}
+		}
+		if inc == expected {
+			return par, true
+		}
+		return "", false
+	}
+	if strings.HasPrefix(inc, "SAPL") && len(inc) > 4 {
+		return inc[4:], false
+	}
+	if strings.HasPrefix(inc, "/") {
+		if idx := strings.Index(inc[1:], "/"); idx > 0 {
+			ns := inc[:idx+2]
+			rest := inc[idx+2:]
+			if strings.HasPrefix(rest, "SAPL") && len(rest) > 4 {
+				return ns + rest[4:], false
+			}
+		}
+	}
+	return "", false
+}
+
 // GetInclude retrieves the source code of an ABAP include.
 // Supports namespaced includes.
 func (c *Client) GetInclude(ctx context.Context, includeName string) (string, error) {
@@ -521,7 +571,7 @@ func (c *Client) GetDDLS(ctx context.Context, ddlsName string) (string, error) {
 // GetDDLX retrieves the source code of a CDS metadata extension.
 func (c *Client) GetDDLX(ctx context.Context, name string) (string, error) {
 	sourcePath := GetSourceURL(ObjectTypeDDLX, name, "")
-	resp, err := c.transport.Request(ctx, sourcePath, &RequestOptions{Method: http.MethodGet, Accept: "text/plain; charset=utf-8"})
+	resp, err := c.transport.Request(ctx, sourcePath, &RequestOptions{Method: http.MethodGet, Accept: "text/plain"})
 	if err != nil {
 		return "", fmt.Errorf("getting DDLX source: %w", err)
 	}
@@ -531,7 +581,7 @@ func (c *Client) GetDDLX(ctx context.Context, name string) (string, error) {
 // GetDCLS retrieves the source code of a CDS access control role (DCL).
 func (c *Client) GetDCLS(ctx context.Context, name string) (string, error) {
 	sourcePath := GetSourceURL(ObjectTypeDCLS, name, "")
-	resp, err := c.transport.Request(ctx, sourcePath, &RequestOptions{Method: http.MethodGet, Accept: "text/plain; charset=utf-8"})
+	resp, err := c.transport.Request(ctx, sourcePath, &RequestOptions{Method: http.MethodGet, Accept: "text/plain"})
 	if err != nil {
 		return "", fmt.Errorf("getting DCLS source: %w", err)
 	}

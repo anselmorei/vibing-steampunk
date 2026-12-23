@@ -157,6 +157,9 @@ func SourceReadURI(objectType, name string, opts *GetSourceOptions) string {
 		}
 		return "/sap/bc/adt/functions/groups/" + url.PathEscape(strings.ToUpper(opts.Parent)) + "/fmodules/" + n + "/source/main"
 	case "INCL":
+		if fg, exact := fugrMainProgramGroup(name, opts.Parent); exact {
+			return "/sap/bc/adt/functions/groups/" + url.PathEscape(fg) + "/source/main"
+		}
 		return "/sap/bc/adt/programs/includes/" + n + "/source/main"
 	case "DCLS":
 		return GetSourceURL(ObjectTypeDCLS, name, "")
