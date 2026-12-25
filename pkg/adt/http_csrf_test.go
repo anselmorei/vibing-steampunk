@@ -219,3 +219,63 @@ func TestRefusedUnlockReadsAsLeftLockedWhenRefreshFails(t *testing.T) {
 		t.Errorf("advice = %q, want the left-LOCKED advice for a definite refusal", advice)
 	}
 }
+
+// When a proxy/tunnel answers 503 with a short JSON error body (e.g.
+// {"error":"NO_EXTENSION"}), the CSRF probe must preserve that snippet so
+// callers and telemetry can tell an offline tunnel from a SAP outage.
+func TestFetchCSRFToken503PreservesErrorBody(t *testing.T) {
+	t.Run("json error body preserved", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			if r.Method != http.MethodHead {
+				_, _ = w.Write([]byte(`{"error":"NO_EXTENSION"}`))
+			}
+		}))
+		defer srv.Close()
+
+		err := newCSRFTestTransport(t, srv).fetchCSRFToken(context.Background())
+		if err == nil {
+			t.Fatal("expected 503 error")
+		}
+		want := `no CSRF token in response (HEAD 503, GET 503): {"error":"NO_EXTENSION"}`
+		if err.Error() != want {
+			t.Fatalf("error = %q, want %q", err.Error(), want)
+		}
+	})
+
+	t.Run("empty body keeps compact format", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}))
+		defer srv.Close()
+
+		err := newCSRFTestTransport(t, srv).fetchCSRFToken(context.Background())
+		if err == nil {
+			t.Fatal("expected 503 error")
+		}
+		want := "no CSRF token in response (HEAD 503, GET 503)"
+		if err.Error() != want {
+			t.Fatalf("error = %q, want %q", err.Error(), want)
+		}
+	})
+
+	t.Run("html error page omitted", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			if r.Method != http.MethodHead {
+				_, _ = w.Write([]byte("<!DOCTYPE html><html><body>Service Unavailable</body></html>"))
+			}
+		}))
+		defer srv.Close()
+
+		err := newCSRFTestTransport(t, srv).fetchCSRFToken(context.Background())
+		if err == nil {
+			t.Fatal("expected 503 error")
+		}
+		want := "no CSRF token in response (HEAD 503, GET 503)"
+		if err.Error() != want {
+			t.Fatalf("error = %q, want %q", err.Error(), want)
+		}
+	})
+}

@@ -615,7 +615,7 @@ func (t *Transport) fetchCSRFTokenFor(ctx context.Context, stateful bool) error 
 // allowReauth exists to break a cycle: re-authenticating ends with a token
 // fetch of its own, and that fetch must not start another re-authentication.
 func (t *Transport) fetchCSRFTokenWithReauth(ctx context.Context, allowReauth bool, stateful bool) error {
-	token, status, redirected, err := t.probeCSRFToken(ctx, http.MethodHead, stateful)
+	token, status, redirected, _, err := t.probeCSRFToken(ctx, http.MethodHead, stateful)
 	if err != nil {
 		return err
 	}
@@ -625,7 +625,8 @@ func (t *Transport) fetchCSRFTokenWithReauth(ctx context.Context, allowReauth bo
 		}
 		var getStatus int
 		var getRedirected bool
-		token, getStatus, getRedirected, err = t.probeCSRFToken(ctx, http.MethodGet, stateful)
+		var getBody string
+		token, getStatus, getRedirected, getBody, err = t.probeCSRFToken(ctx, http.MethodGet, stateful)
 		if err != nil {
 			return err
 		}
@@ -659,6 +660,9 @@ func (t *Transport) fetchCSRFTokenWithReauth(ctx context.Context, allowReauth bo
 			case http.StatusForbidden:
 				return fmt.Errorf("access forbidden (403): check user authorizations")
 			default:
+				if getBody != "" {
+					return fmt.Errorf("no CSRF token in response (HEAD %d, GET %d): %s", status, getStatus, getBody)
+				}
 				return fmt.Errorf("no CSRF token in response (HEAD %d, GET %d)", status, getStatus)
 			}
 		}
@@ -669,16 +673,17 @@ func (t *Transport) fetchCSRFTokenWithReauth(ctx context.Context, allowReauth bo
 }
 
 // probeCSRFToken asks /core/discovery for a token with the given method and
-// returns the token (empty when the server did not supply one), the status, and
-// whether the answer came from somewhere other than the SAP host.
-func (t *Transport) probeCSRFToken(ctx context.Context, method string, stateful bool) (token string, status int, redirected bool, err error) {
+// returns the token (empty when the server did not supply one), the status,
+// whether the answer came from somewhere other than the SAP host, and a
+// bounded single-line body snippet for non-HTML 4xx/5xx error responses.
+func (t *Transport) probeCSRFToken(ctx context.Context, method string, stateful bool) (token string, status int, redirected bool, bodySnippet string, err error) {
 	reqURL, err := t.buildURL("/sap/bc/adt/core/discovery", nil)
 	if err != nil {
-		return "", 0, false, fmt.Errorf("building URL: %w", err)
+		return "", 0, false, "", fmt.Errorf("building URL: %w", err)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, reqURL, nil)
 	if err != nil {
-		return "", 0, false, fmt.Errorf("creating request: %w", err)
+		return "", 0, false, "", fmt.Errorf("creating request: %w", err)
 	}
 
 	if t.config.HasBasicAuth() {
@@ -709,15 +714,27 @@ func (t *Transport) probeCSRFToken(ctx context.Context, method string, stateful 
 	traceHTTPRequest(req, nil)
 	resp, err := t.do(req)
 	if err != nil {
-		return "", 0, false, fmt.Errorf("executing request: %w", err)
+		return "", 0, false, "", fmt.Errorf("executing request: %w", err)
 	}
 	defer resp.Body.Close()
-	// Drain the body so the connection can be reused.
+	if resp.StatusCode >= 400 && method != http.MethodHead {
+		if raw, _ := io.ReadAll(io.LimitReader(resp.Body, 512)); len(raw) > 0 {
+			s := strings.Join(strings.Fields(string(raw)), " ")
+			low := strings.ToLower(s)
+			if !strings.HasPrefix(low, "<!doctype") && !strings.HasPrefix(low, "<html") {
+				if len(s) > 256 {
+					s = s[:256]
+				}
+				bodySnippet = s
+			}
+		}
+	}
+	// Drain any remaining body so the connection can be reused.
 	_, _ = io.Copy(io.Discard, resp.Body)
 	traceHTTPResponse(resp, nil)
 	t.adoptServerCookies(resp)
 
-	return resp.Header.Get("X-CSRF-Token"), resp.StatusCode, t.redirectedAwayFromSAP(resp), nil
+	return resp.Header.Get("X-CSRF-Token"), resp.StatusCode, t.redirectedAwayFromSAP(resp), bodySnippet, nil
 }
 
 // redirectedAwayFromSAP reports whether a response was ultimately served by
